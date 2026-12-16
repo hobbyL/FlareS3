@@ -1,3 +1,4 @@
+const { createShareDb } = require("../helpers/share-fixtures.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -39,7 +40,7 @@ function createGetRequest(url, user = ADMIN_USER) {
  * 可配置 mock D1：按 SQL 片段路由 .all() 返回值，并记录每条查询的 sql/args，
  * 供 escapeLike / scope / LIMIT 断言。search 路由只用 .all()。
  */
-function createDb(overrides = {}) {
+function createDb(overrides = {}, t) {
   const results = {
     files: [],
     texts: [],
@@ -54,12 +55,6 @@ function createDb(overrides = {}) {
   function resolveAll(sql) {
     if (/FROM files f/.test(sql)) return { results: results.files };
     if (/FROM texts t/.test(sql)) return { results: results.texts };
-    if (/FROM file_shares s/.test(sql)) return { results: results.fileShares };
-    if (/FROM text_shares s/.test(sql)) return { results: results.textShares };
-    if (/FROM text_one_time_shares s/.test(sql))
-      return { results: results.oneTimeShares };
-    if (/FROM folder_shares s/.test(sql))
-      return { results: results.folderShares };
     throw new Error(`unexpected all SQL: ${sql}`);
   }
 
@@ -69,6 +64,13 @@ function createDb(overrides = {}) {
       __args: args,
       async all() {
         state.alls.push({ sql, args });
+        if (sql.includes("WITH resources AS")) {
+          if (!t) return { results: [] };
+          return createShareDb(t, results)
+            .db.prepare(sql)
+            .bind(...args)
+            .all();
+        }
         return resolveAll(sql);
       },
       async first() {
@@ -134,45 +136,48 @@ test("未授权请求返回 401", async () => {
   assert.deepEqual(await response.json(), { error: "未授权" });
 });
 
-test("三源聚合：files / texts / shares 各返回命中并裁剪为精简字段", async () => {
+test("三源聚合：files / texts / shares 各返回命中并裁剪为精简字段", async (t) => {
   const { globalSearch } = loadModule("routes/search.js");
-  const { db } = createDb({
-    files: [
-      {
-        id: "f1",
-        filename: "report.pdf",
-        r2_key: "flares3/cfg/report.pdf",
-        size: 1024,
-        created_at: "2026-10-01T00:00:00.000Z",
-        config_id: "cfg",
-      },
-    ],
-    texts: [
-      {
-        id: "t1",
-        title: "report 周报",
-        content_preview: "report 内容片段",
-        updated_at: "2026-10-02T00:00:00.000Z",
-      },
-    ],
-    fileShares: [
-      {
-        file_id: "f1",
-        owner_id: "admin-1",
-        share_code: "abc123",
-        password_hash: "",
-        expires_at: null,
-        max_views: 0,
-        views: 0,
-        created_at: "2026-10-03T00:00:00.000Z",
-        updated_at: "2026-10-03T00:00:00.000Z",
-        resource_name: "report.pdf",
-        resource_deleted_at: null,
-        owner_username: "admin",
-        owner_status: "active",
-      },
-    ],
-  });
+  const { db } = createDb(
+    {
+      files: [
+        {
+          id: "f1",
+          filename: "report.pdf",
+          r2_key: "flares3/cfg/report.pdf",
+          size: 1024,
+          created_at: "2026-10-01T00:00:00.000Z",
+          config_id: "cfg",
+        },
+      ],
+      texts: [
+        {
+          id: "t1",
+          title: "report 周报",
+          content_preview: "report 内容片段",
+          updated_at: "2026-10-02T00:00:00.000Z",
+        },
+      ],
+      fileShares: [
+        {
+          file_id: "f1",
+          owner_id: "admin-1",
+          share_code: "abc123",
+          password_hash: "",
+          expires_at: null,
+          max_views: 0,
+          views: 0,
+          created_at: "2026-10-03T00:00:00.000Z",
+          updated_at: "2026-10-03T00:00:00.000Z",
+          resource_name: "report.pdf",
+          resource_deleted_at: null,
+          owner_username: "admin",
+          owner_status: "active",
+        },
+      ],
+    },
+    t,
+  );
 
   const response = await globalSearch(
     createGetRequest("https://example.com/api/search?q=report"),
@@ -270,7 +275,7 @@ test("scope：admin 不追加 owner 过滤（全局搜索）", async () => {
   );
 });
 
-test("top 10 截断：各源 LIMIT 10；shares 内存裁剪至 10", async () => {
+test("top 10 截断：各源 LIMIT 10；shares 查询限制为 10", async (t) => {
   const { globalSearch } = loadModule("routes/search.js");
 
   const manyShares = Array.from({ length: 15 }, (_, i) => ({
@@ -289,7 +294,7 @@ test("top 10 截断：各源 LIMIT 10；shares 内存裁剪至 10", async () => 
     owner_status: "active",
   }));
 
-  const { state, db } = createDb({ fileShares: manyShares });
+  const { state, db } = createDb({ fileShares: manyShares }, t);
 
   const response = await globalSearch(
     createGetRequest("https://example.com/api/search?q=report"),

@@ -50,7 +50,7 @@ function parseFilters(request: Request): ShareListQuery {
  * // limit: 每页数量（默认 20，最大 100）
  * // type: 分享类型过滤（file | text）
  * // status: 分享状态过滤（active | expired）
- * // sort_by: 排序字段（created_at | expires_at | view_count）
+ * // sort_by: 排序字段（updated_at | expires_at）
  * // sort_order: 排序顺序（asc | desc）
  * // owner_id: 所有者 ID 过滤（仅管理员可用）
  * // q: 搜索关键词

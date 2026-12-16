@@ -113,6 +113,9 @@
             :height="10"
             :show-indicator="false"
           />
+          <p class="usage-scope">
+            {{ t(authStore.isAdmin ? 'more.usage.globalHint' : 'more.usage.userHint') }}
+          </p>
 
           <div v-if="usageError" class="usage-retry">
             <Button type="default" size="small" @click="loadUsage">

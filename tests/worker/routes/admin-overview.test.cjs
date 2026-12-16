@@ -150,13 +150,8 @@ test("admin overview returns metrics, setup state and risks", async () => {
       },
       {
         match:
-          /SELECT COUNT\(\*\) AS totalFiles, COALESCE\(SUM\(size\), 0\) AS usedSpace FROM files WHERE upload_status = 'completed' AND deleted_at IS NULL/,
-        value: { totalFiles: 12, usedSpace: 2048 },
-      },
-      {
-        match:
-          /SELECT COUNT\(\*\) AS count FROM files WHERE upload_status IN \('pending','uploading','completed'\) AND deleted_at IS NULL AND expires_at < \?/,
-        value: { count: 3 },
+          /WITH usage AS[\s\S]*AS storedBytes[\s\S]*AS expiringThisWeek[\s\S]*AS reservedBytes/,
+        value: { totalFiles: 12, storedBytes: 2048, expiringThisWeek: 3 },
       },
       {
         match:
@@ -170,19 +165,11 @@ test("admin overview returns metrics, setup state and risks", async () => {
       },
       {
         match:
-          /SELECT COALESCE\(SUM\(CASE WHEN expires_at IS NULL OR expires_at > \? THEN CASE WHEN max_views > 0 AND views >= max_views THEN 0 ELSE 1 END ELSE 0 END\), 0\) AS activeShares,[\s\S]*AS expiredShares,[\s\S]*AS exhaustedShares[\s\S]*FROM \([\s\S]*FROM file_shares s[\s\S]*INNER JOIN files f ON f\.id = s\.file_id[\s\S]*UNION ALL[\s\S]*FROM text_shares s[\s\S]*INNER JOIN texts t ON t\.id = s\.text_id[\s\S]*\) shares/,
+          /WITH resources AS[\s\S]*FROM folder_shares s[\s\S]*AS consumedShares FROM classified/,
         value: {
-          activeShares: 84,
-          expiredShares: 11,
+          activeShares: 90,
+          expiredShares: 14,
           exhaustedShares: 9,
-        },
-      },
-      {
-        match:
-          /SELECT COALESCE\(SUM\(CASE WHEN consumed_at IS NULL AND expires_at > \? THEN 1 ELSE 0 END\), 0\) AS activeShares,[\s\S]*AS expiredShares,[\s\S]*AS consumedShares[\s\S]*FROM text_one_time_shares s[\s\S]*INNER JOIN texts t ON t\.id = s\.text_id[\s\S]*t\.deleted_at IS NULL/,
-        value: {
-          activeShares: 6,
-          expiredShares: 3,
           consumedShares: 8,
         },
       },
@@ -262,13 +249,8 @@ test("admin overview requires migrated job_runs table", async () => {
       },
       {
         match:
-          /SELECT COUNT\(\*\) AS totalFiles, COALESCE\(SUM\(size\), 0\) AS usedSpace FROM files WHERE upload_status = 'completed' AND deleted_at IS NULL/,
-        value: { totalFiles: 0, usedSpace: 0 },
-      },
-      {
-        match:
-          /SELECT COUNT\(\*\) AS count FROM files WHERE upload_status IN \('pending','uploading','completed'\) AND deleted_at IS NULL AND expires_at < \?/,
-        value: { count: 0 },
+          /WITH usage AS[\s\S]*AS storedBytes[\s\S]*AS expiringThisWeek[\s\S]*AS reservedBytes/,
+        value: { totalFiles: 0, storedBytes: 0, expiringThisWeek: 0 },
       },
       {
         match:
@@ -282,19 +264,11 @@ test("admin overview requires migrated job_runs table", async () => {
       },
       {
         match:
-          /SELECT COALESCE\(SUM\(CASE WHEN expires_at IS NULL OR expires_at > \? THEN CASE WHEN max_views > 0 AND views >= max_views THEN 0 ELSE 1 END ELSE 0 END\), 0\) AS activeShares,[\s\S]*AS expiredShares,[\s\S]*AS exhaustedShares[\s\S]*FROM \([\s\S]*FROM file_shares s[\s\S]*INNER JOIN files f ON f\.id = s\.file_id[\s\S]*UNION ALL[\s\S]*FROM text_shares s[\s\S]*INNER JOIN texts t ON t\.id = s\.text_id[\s\S]*\) shares/,
+          /WITH resources AS[\s\S]*FROM folder_shares s[\s\S]*AS consumedShares FROM classified/,
         value: {
           activeShares: 0,
           expiredShares: 0,
           exhaustedShares: 0,
-        },
-      },
-      {
-        match:
-          /SELECT COALESCE\(SUM\(CASE WHEN consumed_at IS NULL AND expires_at > \? THEN 1 ELSE 0 END\), 0\) AS activeShares,[\s\S]*AS expiredShares,[\s\S]*AS consumedShares[\s\S]*FROM text_one_time_shares s[\s\S]*INNER JOIN texts t ON t\.id = s\.text_id[\s\S]*t\.deleted_at IS NULL/,
-        value: {
-          activeShares: 0,
-          expiredShares: 0,
           consumedShares: 0,
         },
       },

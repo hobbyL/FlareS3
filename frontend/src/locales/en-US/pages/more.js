@@ -43,7 +43,11 @@ export default {
       userScope: 'My quota',
       usedSpace: 'Used space',
       totalSpace: 'Total space',
-      fileCount: 'Files',
+      fileCount: 'Active files',
+      userHint:
+        'Usage includes active files and upload reservations. Expired and trashed files do not count toward your quota.',
+      globalHint:
+        'Usage includes upload reservations and files awaiting cleanup. Total space uses the system setting. Each storage configuration has its own limit.',
       retry: 'Retry',
     },
     actions: {

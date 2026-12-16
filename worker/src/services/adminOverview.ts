@@ -1,3 +1,5 @@
+import { getStorageMetrics } from './storageMetrics'
+import { getShareOverviewMetrics } from './shares'
 import { withD1Retry } from '../utils/db'
 import type { Env } from '../config/env'
 import { SYSTEM_DEFAULT_R2_CONFIG_ID_KEY } from './r2'
@@ -69,76 +71,6 @@ async function getTextOverviewMetrics(
   }
 }
 
-async function getStandardShareOverviewMetrics(
-  env: Env,
-  nowIso: string
-): Promise<{
-  activeShares: number
-  expiredShares: number
-  exhaustedShares: number
-}> {
-  const row = await withD1Retry(env.DB)
-    .prepare(
-      `SELECT COALESCE(SUM(CASE WHEN expires_at IS NULL OR expires_at > ? THEN CASE WHEN max_views > 0 AND views >= max_views THEN 0 ELSE 1 END ELSE 0 END), 0) AS activeShares,
-            COALESCE(SUM(CASE WHEN expires_at IS NOT NULL AND expires_at <= ? THEN 1 ELSE 0 END), 0) AS expiredShares,
-            COALESCE(SUM(CASE WHEN (expires_at IS NULL OR expires_at > ?) AND max_views > 0 AND views >= max_views THEN 1 ELSE 0 END), 0) AS exhaustedShares
-       FROM (
-              SELECT s.expires_at, s.max_views, s.views
-                FROM file_shares s
-                INNER JOIN files f ON f.id = s.file_id
-               WHERE f.deleted_at IS NULL
-              UNION ALL
-              SELECT s.expires_at, s.max_views, s.views
-                FROM text_shares s
-                INNER JOIN texts t ON t.id = s.text_id
-               WHERE t.deleted_at IS NULL
-            ) shares`
-    )
-    .bind(nowIso, nowIso, nowIso)
-    .first<{
-      activeShares: number
-      expiredShares: number
-      exhaustedShares: number
-    }>()
-
-  return {
-    activeShares: Number(row?.activeShares || 0),
-    expiredShares: Number(row?.expiredShares || 0),
-    exhaustedShares: Number(row?.exhaustedShares || 0),
-  }
-}
-
-async function getOneTimeShareOverviewMetrics(
-  env: Env,
-  nowIso: string
-): Promise<{
-  activeShares: number
-  expiredShares: number
-  consumedShares: number
-}> {
-  const row = await withD1Retry(env.DB)
-    .prepare(
-      `SELECT COALESCE(SUM(CASE WHEN consumed_at IS NULL AND expires_at > ? THEN 1 ELSE 0 END), 0) AS activeShares,
-            COALESCE(SUM(CASE WHEN consumed_at IS NULL AND expires_at <= ? THEN 1 ELSE 0 END), 0) AS expiredShares,
-            COALESCE(SUM(CASE WHEN consumed_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS consumedShares
-       FROM text_one_time_shares s
-       INNER JOIN texts t ON t.id = s.text_id
-      WHERE t.deleted_at IS NULL`
-    )
-    .bind(nowIso, nowIso)
-    .first<{
-      activeShares: number
-      expiredShares: number
-      consumedShares: number
-    }>()
-
-  return {
-    activeShares: Number(row?.activeShares || 0),
-    expiredShares: Number(row?.expiredShares || 0),
-    consumedShares: Number(row?.consumedShares || 0),
-  }
-}
-
 export async function getAdminOverviewData(env: Env): Promise<{
   metrics: AdminOverviewMetrics
   setup: {
@@ -150,7 +82,6 @@ export async function getAdminOverviewData(env: Env): Promise<{
 }> {
   const now = Date.now()
   const nowIso = new Date(now).toISOString()
-  const nextWeek = new Date(now + 7 * 24 * 60 * 60 * 1000).toISOString()
   const sevenDaysAgo = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString()
   const thirtyDaysAgo = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString()
 
@@ -158,11 +89,9 @@ export async function getAdminOverviewData(env: Env): Promise<{
     totalUsersRow,
     activeUsersRow,
     disabledUsersRow,
-    filesRow,
-    expiringThisWeekRow,
+    fileMetrics,
     textMetrics,
-    standardShareMetrics,
-    oneTimeShareMetrics,
+    shareMetrics,
     pendingDeleteQueueRow,
     configCountRow,
     defaultConfigIdValue,
@@ -179,20 +108,9 @@ export async function getAdminOverviewData(env: Env): Promise<{
       .first<{
         total: number
       }>(),
-    withD1Retry(env.DB)
-      .prepare(
-        `SELECT COUNT(*) AS totalFiles, COALESCE(SUM(size), 0) AS usedSpace FROM files WHERE upload_status = 'completed' AND deleted_at IS NULL`
-      )
-      .first<{ totalFiles: number; usedSpace: number }>(),
-    withD1Retry(env.DB)
-      .prepare(
-        `SELECT COUNT(*) AS count FROM files WHERE upload_status IN ('pending','uploading','completed') AND deleted_at IS NULL AND expires_at < ?`
-      )
-      .bind(nextWeek)
-      .first<{ count: number }>(),
+    getStorageMetrics(env.DB, new Date(now)),
     getTextOverviewMetrics(env, { sevenDaysAgo, thirtyDaysAgo }),
-    getStandardShareOverviewMetrics(env, nowIso),
-    getOneTimeShareOverviewMetrics(env, nowIso),
+    getShareOverviewMetrics(env.DB, nowIso),
     withD1Retry(env.DB)
       .prepare('SELECT COUNT(*) AS count FROM delete_queue WHERE processed_at IS NULL')
       .first<{
@@ -220,9 +138,7 @@ export async function getAdminOverviewData(env: Env): Promise<{
   const totalUsers = Number(totalUsersRow?.total || 0)
   const activeUsers = Number(activeUsersRow?.total || 0)
   const disabledUsers = Number(disabledUsersRow?.total || 0)
-  const totalFiles = Number(filesRow?.totalFiles || 0)
-  const usedSpace = Number(filesRow?.usedSpace || 0)
-  const expiringThisWeek = Number(expiringThisWeekRow?.count || 0)
+  const { totalFiles, usedSpace, expiringThisWeek } = fileMetrics
   const pendingDeleteQueue = Number(pendingDeleteQueueRow?.count || 0)
   const configCount = Number(configCountRow?.count || 0)
   const defaultConfigId = defaultConfigIdValue ? String(defaultConfigIdValue) : null
@@ -261,10 +177,7 @@ export async function getAdminOverviewData(env: Env): Promise<{
       textsUpdated7d: textMetrics.textsUpdated7d,
       textsUpdated8To30d: textMetrics.textsUpdated8To30d,
       textsStaleOver30d: textMetrics.textsStaleOver30d,
-      activeShares: standardShareMetrics.activeShares + oneTimeShareMetrics.activeShares,
-      expiredShares: standardShareMetrics.expiredShares + oneTimeShareMetrics.expiredShares,
-      exhaustedShares: standardShareMetrics.exhaustedShares,
-      consumedShares: oneTimeShareMetrics.consumedShares,
+      ...shareMetrics,
     },
     setup: {
       configCount,

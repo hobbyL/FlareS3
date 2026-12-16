@@ -41,7 +41,9 @@ export default {
       userScope: '我的配额',
       usedSpace: '已用空间',
       totalSpace: '总空间',
-      fileCount: '文件数',
+      fileCount: '有效文件数',
+      userHint: '已用空间包含有效文件和上传预留。过期文件和回收站不占个人配额。',
+      globalHint: '全局用量包含上传预留和待清理的文件。总空间按系统配置显示，各存储配置单独限额。',
       retry: '重试',
     },
     actions: {
