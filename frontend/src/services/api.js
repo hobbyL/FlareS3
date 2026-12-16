@@ -704,6 +704,49 @@ export default {
   },
 
   /**
+   * 查询可授权的系统账号
+   * @param {string} query - 用户名搜索词
+   * @returns {Promise<{recipients: Array<{id: string, username: string}>}>}
+   */
+  searchShareRecipients(query) {
+    return api.get('/share-recipients', { params: { q: query } })
+  },
+
+  /**
+   * 获取文件或文本的账号授权名单
+   * @param {'files'|'texts'} resourceType - 资源类型
+   * @param {string} resourceId - 资源 ID
+   * @returns {Promise<{recipients: Array}>}
+   */
+  getResourceShares(resourceType, resourceId) {
+    return api.get(`/user-shares/${resourceType}/${resourceId}`)
+  },
+
+  /**
+   * 批量授权给多个系统账号
+   * @param {'files'|'texts'} resourceType - 资源类型
+   * @param {string} resourceId - 资源 ID
+   * @param {string[]} recipientIds - 接收账号 ID
+   * @returns {Promise<{success: boolean, recipients: Array}>}
+   */
+  addResourceShares(resourceType, resourceId, recipientIds) {
+    return api.post(`/user-shares/${resourceType}/${resourceId}`, {
+      recipient_ids: recipientIds,
+    })
+  },
+
+  /**
+   * 撤销单个系统账号的资源授权
+   * @param {'files'|'texts'} resourceType - 资源类型
+   * @param {string} resourceId - 资源 ID
+   * @param {string} recipientId - 接收账号 ID
+   * @returns {Promise<{success: boolean, revoked: boolean}>}
+   */
+  revokeResourceShare(resourceType, resourceId, recipientId) {
+    return api.delete(`/user-shares/${resourceType}/${resourceId}/${recipientId}`)
+  },
+
+  /**
    * 创建或更新文件分享
    * @param {string} fileId - 文件 ID
    * @param {object} payload - 分享配置

@@ -112,11 +112,13 @@
             :has-more="hasMore"
             :active-action="activeAction"
             :is-admin="authStore.isAdmin"
+            :current-user-id="authStore.user?.id || ''"
             :is-trash-mode="isTrashMode"
             :selection-enabled="true"
             :selected-id-set="selectedIdSet"
             @show-info="showFileInfo"
             @share="showFileShare"
+            @user-share="(row) => showFileShare(row, 'users')"
             @rename="showFileRename"
             @move="showFileMove"
             @delete="handleDelete"
@@ -142,6 +144,17 @@
         v-model:show="showShareModal"
         :file-id="sharingFileId"
         :filename="sharingFilename"
+        :require-login="sharingRequireLogin"
+      />
+
+      <UserShareModal
+        v-if="showUserShareModal"
+        v-model:show="showUserShareModal"
+        resource-type="files"
+        :resource-id="sharingFileId"
+        :resource-name="sharingFilename"
+        :require-login="sharingRequireLogin"
+        :can-add="sharingCanAdd"
       />
 
       <FileRenameModal
@@ -299,6 +312,7 @@ const FileUploadModal = defineAsyncComponent(
   () => import('../components/files/FileUploadModal.vue')
 )
 const FileShareModal = defineAsyncComponent(() => import('../components/files/FileShareModal.vue'))
+const UserShareModal = defineAsyncComponent(() => import('../components/shares/UserShareModal.vue'))
 const FileRenameModal = defineAsyncComponent(
   () => import('../components/files/FileRenameModal.vue')
 )
@@ -316,8 +330,11 @@ const showInfoModal = ref(false)
 const selectedFile = ref(null)
 const showUploadModal = ref(false)
 const showShareModal = ref(false)
+const showUserShareModal = ref(false)
 const sharingFileId = ref('')
 const sharingFilename = ref('')
+const sharingRequireLogin = ref(true)
+const sharingCanAdd = ref(true)
 
 const showDeleteModal = ref(false)
 const deleting = ref(false)
@@ -691,6 +708,7 @@ const columns = computed(() =>
     uiTheme: themeStore.uiTheme,
     isTrashMode: isTrashMode.value,
     isAdmin: authStore.isAdmin,
+    currentUserId: authStore.user?.id || '',
     loading: filesStore.loading,
     deleting: deleting.value || batchSubmitting.value,
     selectionEnabled: true,
@@ -717,12 +735,19 @@ const showFileInfo = (row) => {
   showInfoModal.value = true
 }
 
-const showFileShare = (row) => {
+const showFileShare = (row, kind = 'link') => {
   if (!row) return
-  if (!canManageFileShare(row)) return
+  if (kind === 'users') {
+    if (String(row.owner_id || '') !== String(authStore.user?.id || '')) return
+  } else if (!canManageFileShare(row)) {
+    return
+  }
   sharingFileId.value = String(row.id ?? '')
   sharingFilename.value = String(row.filename ?? '')
-  showShareModal.value = true
+  sharingRequireLogin.value = Number(row.require_login) !== 0
+  sharingCanAdd.value = !isFileDeleted(row) && canManageFileShare(row)
+  if (kind === 'users') showUserShareModal.value = true
+  else showShareModal.value = true
 }
 
 const buildQueryParams = (mode = filesStore.mode) => {

@@ -14,6 +14,7 @@ import texts from './pages/texts.js'
 import mount from './pages/mount.js'
 import shares from './pages/shares.js'
 import more from './pages/more.js'
+import userShares from './pages/userShares.js'
 
 export default {
   ...common,
@@ -32,4 +33,5 @@ export default {
   ...mount,
   ...shares,
   ...more,
+  ...userShares,
 }

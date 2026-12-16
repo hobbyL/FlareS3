@@ -27,7 +27,7 @@
 
           <template #header-extra>
             <div class="text-card-actions">
-              <Tooltip :content="t('texts.actions.qrcode')">
+              <Tooltip v-if="!row.shared_by" :content="t('texts.actions.qrcode')">
                 <Button
                   type="ghost"
                   size="small"
@@ -39,7 +39,7 @@
                   <QrCode :size="18" />
                 </Button>
               </Tooltip>
-              <Tooltip :content="t('texts.actions.share')">
+              <Tooltip v-if="!row.shared_by" :content="t('texts.actions.share')">
                 <Button
                   type="ghost"
                   size="small"
@@ -51,7 +51,22 @@
                   <Share2 :size="18" />
                 </Button>
               </Tooltip>
-              <Tooltip :content="t('texts.actions.accessLog')">
+              <Tooltip
+                v-if="!row.shared_by && String(row.owner_id || '') === String(currentUserId || '')"
+                :content="t('userShares.title')"
+              >
+                <Button
+                  type="ghost"
+                  size="small"
+                  class="icon-btn"
+                  :aria-label="t('userShares.title')"
+                  :disabled="loading || deleting"
+                  @click.stop="emit('user-share', row)"
+                >
+                  <Share2 :size="18" />
+                </Button>
+              </Tooltip>
+              <Tooltip v-if="!row.shared_by" :content="t('texts.actions.accessLog')">
                 <Button
                   type="ghost"
                   size="small"
@@ -76,7 +91,7 @@
                   <Copy :size="18" />
                 </Button>
               </Tooltip>
-              <Tooltip :content="t('texts.actions.edit')">
+              <Tooltip v-if="!row.shared_by" :content="t('texts.actions.edit')">
                 <Button
                   type="ghost"
                   size="small"
@@ -87,7 +102,7 @@
                   <Pencil :size="18" />
                 </Button>
               </Tooltip>
-              <Tooltip :content="t('texts.actions.delete')">
+              <Tooltip v-if="!row.shared_by" :content="t('texts.actions.delete')">
                 <Button
                   type="ghost"
                   size="small"
@@ -104,6 +119,9 @@
 
           <div class="text-card-body">
             <div class="text-card-preview">{{ buildPreview(row) }}</div>
+            <p v-if="row.shared_by" class="shared-by">
+              {{ t('userShares.sharedBy', { name: row.shared_by }) }}
+            </p>
           </div>
 
           <template #footer>
@@ -191,9 +209,22 @@ const props = defineProps({
     type: Function,
     required: true,
   },
+  currentUserId: {
+    type: String,
+    default: '',
+  },
 })
 
-const emit = defineEmits(['view', 'qrcode', 'share', 'access-log', 'edit', 'delete', 'load-more'])
+const emit = defineEmits([
+  'view',
+  'qrcode',
+  'share',
+  'user-share',
+  'access-log',
+  'edit',
+  'delete',
+  'load-more',
+])
 
 const { t } = useI18n({ useScope: 'global' })
 const message = useMessage()
@@ -340,6 +371,13 @@ const copyTextContent = async (row) => {
   -webkit-box-orient: vertical;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.shared-by {
+  margin: 8px 0 0;
+  color: var(--nb-muted-foreground, var(--nb-gray-500));
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
 }
 
 .text-card-footer {

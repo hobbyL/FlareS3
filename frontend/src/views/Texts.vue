@@ -210,9 +210,11 @@
             :format-bytes="formatBytes"
             :format-date-time="formatDateTime"
             :detect-file-type="detectFileType"
+            :current-user-id="authStore.user?.id || ''"
             @view="openView"
             @qrcode="openQrCode"
             @share="openShare"
+            @user-share="openUserShare"
             @access-log="openAccessLog"
             @edit="openEdit"
             @delete="handleDelete"
@@ -250,6 +252,15 @@
         v-model:show="shareModalVisible"
         :text-id="sharingId"
         :text-title="sharingTitle"
+      />
+
+      <UserShareModal
+        v-if="userShareModalVisible"
+        v-model:show="userShareModalVisible"
+        resource-type="texts"
+        :resource-id="sharingId"
+        :resource-name="sharingTitle"
+        :can-add="sharingCanAdd"
       />
 
       <ShareAccessLogModal
@@ -358,6 +369,7 @@ const TextsCardView = defineAsyncComponent(() => import('../components/texts/Tex
 const TextFormModal = defineAsyncComponent(() => import('../components/texts/TextFormModal.vue'))
 const TextViewModal = defineAsyncComponent(() => import('../components/texts/TextViewModal.vue'))
 const TextShareModal = defineAsyncComponent(() => import('../components/texts/TextShareModal.vue'))
+const UserShareModal = defineAsyncComponent(() => import('../components/shares/UserShareModal.vue'))
 const TextQrModal = defineAsyncComponent(() => import('../components/texts/TextQrModal.vue'))
 const ShareAccessLogModal = defineAsyncComponent(
   () => import('../components/shares/ShareAccessLogModal.vue')
@@ -463,7 +475,15 @@ const columns = computed(() => {
       align: 'left',
       width: 160,
       ellipsis: true,
-      render: (row) => h(TableCellText, { value: row?.title }),
+      render: (row) =>
+        h('div', { class: 'text-title-cell' }, [
+          h(TableCellText, { value: row?.title }),
+          row?.shared_by
+            ? h(Tag, { type: 'info', size: 'small' }, () =>
+                t('userShares.sharedBy', { name: row.shared_by })
+              )
+            : null,
+        ]),
     },
     {
       title: t('texts.columns.preview'),
@@ -502,11 +522,11 @@ const columns = computed(() => {
       width:
         locale.value === 'zh-CN'
           ? themeStore.uiTheme === 'shadcn'
-            ? 500
-            : 540
+            ? 600
+            : 640
           : themeStore.uiTheme === 'shadcn'
-            ? 550
-            : 620,
+            ? 650
+            : 720,
       align: 'center',
       ellipsis: false,
       fixed: 'right',
@@ -514,6 +534,8 @@ const columns = computed(() => {
         const id = normalizeId(row?.id)
         const disabled = loading.value || deleting.value || !id
         const isDeleting = deletingId.value === id
+        const isShared = Boolean(row?.shared_by)
+        const isOwner = String(row?.owner_id || '') === String(authStore.user?.id || '')
 
         return h('div', { class: 'action-buttons' }, [
           h(
@@ -521,40 +543,70 @@ const columns = computed(() => {
             { size: 'small', type: 'default', disabled, onClick: () => openView(row) },
             () => [h(Eye, { size: 16, style: 'margin-right: 4px' }), t('texts.actions.view')]
           ),
-          h(
-            Button,
-            { size: 'small', type: 'default', disabled, onClick: () => openEdit(row) },
-            () => [h(Pencil, { size: 16, style: 'margin-right: 4px' }), t('texts.actions.edit')]
-          ),
-          h(
-            Button,
-            { size: 'small', type: 'default', disabled, onClick: () => openShare(row) },
-            () => [h(Share2, { size: 16, style: 'margin-right: 4px' }), t('texts.actions.share')]
-          ),
-          h(
-            Button,
-            {
-              size: 'small',
-              type: 'default',
-              disabled: loading.value || deleting.value || !id,
-              onClick: () => openAccessLog(row),
-            },
-            () => [
-              h(History, { size: 16, style: 'margin-right: 4px' }),
-              t('texts.actions.accessLog'),
-            ]
-          ),
-          h(
-            Button,
-            {
-              size: 'small',
-              type: 'danger',
-              disabled: disabled || isDeleting,
-              loading: isDeleting,
-              onClick: () => handleDelete(row),
-            },
-            () => [h(Trash2, { size: 16, style: 'margin-right: 4px' }), t('texts.actions.delete')]
-          ),
+          ...(!isShared
+            ? [
+                h(
+                  Button,
+                  { size: 'small', type: 'default', disabled, onClick: () => openEdit(row) },
+                  () => [
+                    h(Pencil, { size: 16, style: 'margin-right: 4px' }),
+                    t('texts.actions.edit'),
+                  ]
+                ),
+                h(
+                  Button,
+                  { size: 'small', type: 'default', disabled, onClick: () => openShare(row) },
+                  () => [
+                    h(Share2, { size: 16, style: 'margin-right: 4px' }),
+                    t('texts.actions.share'),
+                  ]
+                ),
+                ...(isOwner
+                  ? [
+                      h(
+                        Button,
+                        {
+                          size: 'small',
+                          type: 'default',
+                          disabled,
+                          onClick: () => openUserShare(row),
+                        },
+                        () => [
+                          h(Share2, { size: 16, style: 'margin-right: 4px' }),
+                          t('userShares.title'),
+                        ]
+                      ),
+                    ]
+                  : []),
+                h(
+                  Button,
+                  {
+                    size: 'small',
+                    type: 'default',
+                    disabled: loading.value || deleting.value || !id,
+                    onClick: () => openAccessLog(row),
+                  },
+                  () => [
+                    h(History, { size: 16, style: 'margin-right: 4px' }),
+                    t('texts.actions.accessLog'),
+                  ]
+                ),
+                h(
+                  Button,
+                  {
+                    size: 'small',
+                    type: 'danger',
+                    disabled: disabled || isDeleting,
+                    loading: isDeleting,
+                    onClick: () => handleDelete(row),
+                  },
+                  () => [
+                    h(Trash2, { size: 16, style: 'margin-right: 4px' }),
+                    t('texts.actions.delete'),
+                  ]
+                ),
+              ]
+            : []),
         ])
       },
     },
@@ -608,15 +660,30 @@ const trashColumns = computed(() => {
     {
       title: t('texts.columns.actions'),
       key: 'actions',
-      width: 260,
+      width: 360,
       align: 'center',
       ellipsis: false,
       fixed: 'right',
       render: (row) => {
         const id = normalizeId(row?.id)
         const disabled = loading.value || trashActionPending.value || clearingTrash.value || !id
+        const isOwner = String(row?.owner_id || '') === String(authStore.user?.id || '')
 
         return h('div', { class: 'action-buttons' }, [
+          ...(isOwner
+            ? [
+                h(
+                  Button,
+                  {
+                    size: 'small',
+                    type: 'default',
+                    disabled,
+                    onClick: () => openUserShare(row),
+                  },
+                  () => [h(Share2, { size: 16, style: 'margin-right: 4px' }), t('userShares.title')]
+                ),
+              ]
+            : []),
           h(
             Button,
             {
@@ -777,8 +844,10 @@ const openView = async (row) => {
 }
 
 const shareModalVisible = ref(false)
+const userShareModalVisible = ref(false)
 const sharingId = ref('')
 const sharingTitle = ref('')
+const sharingCanAdd = ref(true)
 
 const openShare = (row) => {
   const id = normalizeId(row?.id)
@@ -786,6 +855,16 @@ const openShare = (row) => {
   sharingId.value = id
   sharingTitle.value = String(row?.title ?? '').trim()
   shareModalVisible.value = true
+}
+
+const openUserShare = (row) => {
+  const id = normalizeId(row?.id)
+  if (!id || row?.shared_by || String(row?.owner_id || '') !== String(authStore.user?.id || ''))
+    return
+  sharingId.value = id
+  sharingTitle.value = String(row?.title ?? '').trim()
+  sharingCanAdd.value = !row?.deleted_at
+  userShareModalVisible.value = true
 }
 
 const qrModalVisible = ref(false)

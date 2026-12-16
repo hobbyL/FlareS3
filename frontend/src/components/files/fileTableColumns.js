@@ -19,6 +19,7 @@ export function buildFilesTableColumns({
   uiTheme = '',
   isTrashMode = false,
   isAdmin = false,
+  currentUserId = '',
   loading = false,
   deleting = false,
   selectionEnabled = false,
@@ -45,7 +46,15 @@ export function buildFilesTableColumns({
       key: 'filename',
       align: 'left',
       ellipsis: true,
-      render: (row) => h(TableCellText, { value: row.filename }),
+      render: (row) =>
+        h('div', { class: 'file-name-cell' }, [
+          h(TableCellText, { value: row.filename }),
+          row.shared_by
+            ? h(Tag, { type: 'info', size: 'small' }, () =>
+                translate('userShares.sharedBy', { name: row.shared_by })
+              )
+            : null,
+        ]),
     },
     {
       title: translate('files.columns.size'),
@@ -123,11 +132,11 @@ export function buildFilesTableColumns({
       width: isTrashMode
         ? locale === 'zh-CN'
           ? uiTheme === 'shadcn'
-            ? 240
-            : 260
-          : uiTheme === 'shadcn'
             ? 340
-            : 400
+            : 360
+          : uiTheme === 'shadcn'
+            ? 440
+            : 500
         : locale === 'zh-CN'
           ? uiTheme === 'shadcn'
             ? 480
@@ -142,6 +151,23 @@ export function buildFilesTableColumns({
         const disabled = loading || deleting
         if (isTrashMode) {
           return h('div', { class: 'action-buttons' }, [
+            ...(String(row.owner_id || '') === String(currentUserId || '')
+              ? [
+                  h(
+                    Button,
+                    {
+                      size: 'small',
+                      type: 'default',
+                      disabled,
+                      onClick: () => onShowFileShare(row, 'users'),
+                    },
+                    () => [
+                      h(Share2, { size: 16, style: 'margin-right: 4px' }),
+                      translate('userShares.title'),
+                    ]
+                  ),
+                ]
+              : []),
             h(
               Button,
               {
@@ -172,7 +198,9 @@ export function buildFilesTableColumns({
         }
 
         const rowDisabled = disabled || isFileDeleted(row)
-        const shareDisabled = disabled || !canManageFileShare(row)
+        const isShared = Boolean(row.shared_by)
+        const canManage = String(row.owner_id || '') === String(currentUserId || '')
+        const shareDisabled = disabled || isShared || !canManage || !canManageFileShare(row)
         // 仅完成上传的文件可重命名（pending/uploading 等未落远端，改名无对象可 move）
         const renameDisabled = rowDisabled || row.upload_status !== 'completed'
         return h('div', { class: 'action-buttons' }, [
@@ -186,58 +214,79 @@ export function buildFilesTableColumns({
             },
             () => [h(Info, { size: 16, style: 'margin-right: 4px' }), translate('common.details')]
           ),
-          h(
-            Button,
-            {
-              size: 'small',
-              type: 'default',
-              disabled: renameDisabled,
-              onClick: () => onRenameFile(row),
-            },
-            () => [
-              h(Pencil, { size: 16, style: 'margin-right: 4px' }),
-              translate('files.rename.action'),
-            ]
-          ),
-          h(
-            Button,
-            {
-              size: 'small',
-              type: 'default',
-              disabled: renameDisabled,
-              onClick: () => onMoveFile(row),
-            },
-            () => [
-              h(FolderInput, { size: 16, style: 'margin-right: 4px' }),
-              translate('files.move.action'),
-            ]
-          ),
-          h(
-            Button,
-            {
-              size: 'small',
-              type: 'default',
-              disabled: shareDisabled,
-              onClick: () => onShowFileShare(row),
-            },
-            () => [
-              h(Share2, { size: 16, style: 'margin-right: 4px' }),
-              translate('files.actions.share'),
-            ]
-          ),
-          h(
-            Button,
-            {
-              size: 'small',
-              type: 'danger',
-              disabled: rowDisabled,
-              onClick: () => onDeleteFile(row.id),
-            },
-            () => [
-              h(Trash2, { size: 16, style: 'margin-right: 4px' }),
-              translate('files.actions.delete'),
-            ]
-          ),
+          ...(!isShared
+            ? [
+                h(
+                  Button,
+                  {
+                    size: 'small',
+                    type: 'default',
+                    disabled: renameDisabled,
+                    onClick: () => onRenameFile(row),
+                  },
+                  () => [
+                    h(Pencil, { size: 16, style: 'margin-right: 4px' }),
+                    translate('files.rename.action'),
+                  ]
+                ),
+                h(
+                  Button,
+                  {
+                    size: 'small',
+                    type: 'default',
+                    disabled: renameDisabled,
+                    onClick: () => onMoveFile(row),
+                  },
+                  () => [
+                    h(FolderInput, { size: 16, style: 'margin-right: 4px' }),
+                    translate('files.move.action'),
+                  ]
+                ),
+                h(
+                  Button,
+                  {
+                    size: 'small',
+                    type: 'default',
+                    disabled: shareDisabled,
+                    onClick: () => onShowFileShare(row),
+                  },
+                  () => [
+                    h(Share2, { size: 16, style: 'margin-right: 4px' }),
+                    translate('files.actions.share'),
+                  ]
+                ),
+                ...(canManage
+                  ? [
+                      h(
+                        Button,
+                        {
+                          size: 'small',
+                          type: 'default',
+                          disabled: disabled || isFileDeleted(row),
+                          onClick: () => onShowFileShare(row, 'users'),
+                        },
+                        () => [
+                          h(Share2, { size: 16, style: 'margin-right: 4px' }),
+                          translate('userShares.title'),
+                        ]
+                      ),
+                    ]
+                  : []),
+                h(
+                  Button,
+                  {
+                    size: 'small',
+                    type: 'danger',
+                    disabled: rowDisabled,
+                    onClick: () => onDeleteFile(row.id),
+                  },
+                  () => [
+                    h(Trash2, { size: 16, style: 'margin-right: 4px' }),
+                    translate('files.actions.delete'),
+                  ]
+                ),
+              ]
+            : []),
         ])
       },
     },
@@ -264,7 +313,7 @@ export function buildFilesTableColumns({
         return h('input', {
           class: 'files-checkbox',
           type: 'checkbox',
-          disabled: loading || deleting || !id,
+          disabled: loading || deleting || !id || Boolean(row?.shared_by),
           checked: selectedKeys.has(id),
           onChange: (event) => onToggleRowSelection(id, Boolean(event?.target?.checked)),
         })

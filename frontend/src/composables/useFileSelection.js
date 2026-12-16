@@ -17,12 +17,18 @@ import {
  */
 export function useFileSelection(items) {
   const selectedIds = ref([])
+  const selectableItems = computed(() => (items.value || []).filter((item) => !item.shared_by))
 
   const pageRowIds = computed(() =>
-    (items.value || []).map((item) => toFileSelectionKey(item)).filter(Boolean)
+    selectableItems.value.map((item) => toFileSelectionKey(item)).filter(Boolean)
   )
-  const selectedIdSet = computed(() => buildFileSelectedIdSet(selectedIds.value))
-  const selectedFiles = computed(() => collectSelectedFiles(items.value, selectedIds.value))
+  const selectableIdSet = computed(() => new Set(pageRowIds.value))
+  const selectedIdSet = computed(() =>
+    buildFileSelectedIdSet(selectedIds.value.filter((id) => selectableIdSet.value.has(id)))
+  )
+  const selectedFiles = computed(() =>
+    collectSelectedFiles(selectableItems.value, selectedIds.value)
+  )
   const selectedFilesCount = computed(() => selectedFiles.value.length)
 
   const allRowsSelected = computed(
