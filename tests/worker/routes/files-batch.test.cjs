@@ -424,6 +424,10 @@ test("batchPermanentDeleteFiles routes explicit provider deletes and R2 queue in
         match: /INSERT INTO delete_queue/,
         value: { meta: { changes: 1 } },
       },
+      {
+        match: /DELETE FROM file_user_shares WHERE file_id = \?/,
+        value: { meta: { changes: 0 } },
+      },
     ],
   });
 
@@ -455,10 +459,10 @@ test("batchPermanentDeleteFiles routes explicit provider deletes and R2 queue in
   assert.ok(explicitBatch, "explicit 路径应执行直删 batch");
   assert.equal(explicitBatch.length, 4);
 
-  // R2 路径：enqueue batch（INSERT delete_queue + audit）
+  // R2 路径：入队时撤销账号授权，避免队列完成前仍能访问
   const queueBatch = state.batches.find((batch) =>
     batch.some((statement) => /INSERT INTO delete_queue/.test(statement.sql)),
   );
   assert.ok(queueBatch, "R2 路径应执行 delete_queue 入队 batch");
-  assert.equal(queueBatch.length, 2);
+  assert.equal(queueBatch.length, 3);
 });

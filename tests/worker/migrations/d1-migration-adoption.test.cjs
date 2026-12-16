@@ -222,6 +222,45 @@ test("api tokens table and owner guards are managed by migrations", () => {
   assert.match(migration, /FROM users WHERE id = NEW\.user_id/);
 });
 
+test("account resource grants are managed by the user resource shares migration", () => {
+  const migration = fs.readFileSync(
+    path.join(workerRoot, "migrations", "0012_user_resource_shares.sql"),
+    "utf8",
+  );
+
+  for (const tableName of ["file_user_shares", "text_user_shares"]) {
+    assert.match(
+      migration,
+      new RegExp(`CREATE TABLE IF NOT EXISTS ${tableName} \\(`),
+    );
+    assert.match(
+      migration,
+      new RegExp(`CREATE INDEX IF NOT EXISTS idx_${tableName}_owner`),
+    );
+    assert.match(
+      migration,
+      new RegExp(`CREATE INDEX IF NOT EXISTS idx_${tableName}_recipient`),
+    );
+  }
+
+  for (const triggerName of [
+    "trg_file_user_shares_integrity_insert",
+    "trg_file_user_shares_integrity_update",
+    "trg_text_user_shares_integrity_insert",
+    "trg_text_user_shares_integrity_update",
+    "trg_files_user_share_owner_update",
+    "trg_texts_user_share_owner_update",
+    "trg_files_delete_user_shares",
+    "trg_texts_delete_user_shares",
+    "trg_users_delete_user_shares",
+  ]) {
+    assert.match(
+      migration,
+      new RegExp(`CREATE TRIGGER IF NOT EXISTS ${triggerName}\\b`),
+    );
+  }
+});
+
 test("upload lifecycle migration protects credentials issued before upgrade", async () => {
   const { createSqliteDb } = require("../helpers/sqlite-db.cjs");
   const { sqlite } = createSqliteDb({ throughMigration: "0009" });

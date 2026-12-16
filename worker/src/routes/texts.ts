@@ -83,8 +83,12 @@ export async function listTexts(request: Request, env: Env): Promise<Response> {
   const params: unknown[] = []
 
   if (user.role !== 'admin') {
-    conditions.push('t.owner_id = ?')
-    params.push(user.id)
+    conditions.push(`(t.owner_id = ? OR EXISTS (
+      SELECT 1 FROM text_user_shares ts
+      JOIN users share_owner ON share_owner.id = ts.owner_id AND share_owner.status = 'active'
+      WHERE ts.text_id = t.id AND ts.owner_id = t.owner_id AND ts.recipient_id = ?
+    ))`)
+    params.push(user.id, user.id)
   } else if (ownerId) {
     conditions.push('t.owner_id = ?')
     params.push(ownerId)
@@ -109,6 +113,10 @@ export async function listTexts(request: Request, env: Env): Promise<Response> {
       withD1Retry(env.DB)
         .prepare(
           `SELECT t.id, t.owner_id, u.username AS owner_username, t.title,
+                CASE WHEN t.owner_id <> ? AND EXISTS (
+                  SELECT 1 FROM text_user_shares ts
+                  WHERE ts.text_id = t.id AND ts.owner_id = t.owner_id AND ts.recipient_id = ?
+                ) THEN u.username ELSE NULL END AS shared_by,
                 SUBSTR(t.content, 1, 200) AS content_preview,
                 LENGTH(t.content) AS content_length,
                 t.created_at, t.updated_at
@@ -118,7 +126,7 @@ export async function listTexts(request: Request, env: Env): Promise<Response> {
          ORDER BY t.updated_at DESC
          LIMIT ? OFFSET ?`
         )
-        .bind(...params, limit, offset)
+        .bind(user.id, user.id, ...params, limit, offset)
         .all()
     ),
   ])
@@ -171,20 +179,34 @@ export async function getText(request: Request, env: Env, textId: string): Promi
 
   const row = await withD1Retry(env.DB)
     .prepare(
-      `SELECT t.id, t.owner_id, u.username AS owner_username, t.title, t.content, t.created_at, t.updated_at
+      `SELECT t.id, t.owner_id, u.username AS owner_username, t.title, t.content, t.created_at, t.updated_at,
+            CASE WHEN EXISTS (
+              SELECT 1 FROM text_user_shares ts
+              JOIN users share_owner ON share_owner.id = ts.owner_id AND share_owner.status = 'active'
+              WHERE ts.text_id = t.id AND ts.owner_id = t.owner_id AND ts.recipient_id = ?
+            ) THEN u.username ELSE NULL END AS shared_by,
+            EXISTS (
+              SELECT 1 FROM text_user_shares ts
+              JOIN users share_owner ON share_owner.id = ts.owner_id AND share_owner.status = 'active'
+              WHERE ts.text_id = t.id AND ts.owner_id = t.owner_id AND ts.recipient_id = ?
+            ) AS is_shared
      FROM texts t
      LEFT JOIN users u ON u.id = t.owner_id
      WHERE t.id = ? AND t.deleted_at IS NULL
      LIMIT 1`
     )
-    .bind(textId)
+    .bind(user.id, user.id, textId)
     .first()
 
   if (!row) {
     return jsonResponse({ error: '文本不存在' }, 404)
   }
 
-  if (user.role !== 'admin' && String((row as any).owner_id) !== user.id) {
+  if (
+    user.role !== 'admin' &&
+    String((row as any).owner_id) !== user.id &&
+    Number((row as any).is_shared) !== 1
+  ) {
     return jsonResponse({ error: '无权限' }, 403)
   }
 

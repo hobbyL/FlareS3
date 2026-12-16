@@ -110,7 +110,7 @@ export async function buildSharedDownloadResponse(
         const upstream = await fetchWithUpstreamTimeout(result.url, { method: 'GET' })
         return buildSanitizedSharedDownloadResponse(upstream, file.filename)
       }
-      return { ok: true, response: result.response }
+      return buildSanitizedSharedDownloadResponse(result.response, file.filename)
     } catch (error) {
       // 上游错误详情仅进服务端日志，响应体保持固定文案（见 storage-security spec）
       console.error('[fileShareDownload] provider download failed', error)

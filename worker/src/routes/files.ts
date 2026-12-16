@@ -23,6 +23,13 @@ import { relocateFile, relocationProvider } from '../services/fileRelocation'
 import { normalizeStorageFilename, normalizeStoragePath } from '../services/storage/pathPolicy'
 import { extractDirFromR2Key } from '../utils/r2Dir'
 import { prepareEnqueueFileDeletionIfNeeded } from '../services/deleteQueue'
+import {
+  buildSharedDownloadResponse,
+  buildSharedPreviewBytes,
+  buildSharedPreviewText,
+  IMAGE_INLINE_MAX_BYTES,
+} from '../services/fileShareDownload'
+import { sanitizeContentDispositionFilename } from '../services/r2'
 import { getClientIp } from '../middleware/rateLimit'
 import { prepareReleaseUploadReservation, fileConfigIdSql } from '../services/uploadReservations'
 import {
@@ -46,7 +53,7 @@ export { listFiles, listTrashFiles } from './fileListing'
  * 下载文件
  *
  * 登录用户的前台直链下载入口：未登录一律 302 跳转登录页；
- * require_login=1 仅 owner / admin 可下，require_login=0 任何登录用户可下
+ * require_login=1 允许 owner、admin 和被指定授权的接收者下载；require_login=0 任何登录用户可下
  * （公开访客须走 /s、/f 分享链路，受口令/有效期/次数约束）。
  *
  * 已知边界（产品设计，非缺陷）：`require_login=0` 的语义是「登录后人人可下」，
@@ -90,16 +97,22 @@ export { listFiles, listTrashFiles } from './fileListing'
  * { "error": "文件下载失败：上游存储服务暂时不可用" }
  */
 export async function downloadFile(request: Request, env: Env, fileId: string): Promise<Response> {
+  const user = getUser(request)
   const file = await withD1Retry(env.DB)
     .prepare(
       `SELECT f.id, f.owner_id, f.filename, f.r2_key, f.expires_at, f.upload_status, f.require_login, f.config_id,
-            u.status AS owner_status
+            u.status AS owner_status,
+            EXISTS (
+              SELECT 1 FROM file_user_shares fs
+              JOIN users share_owner ON share_owner.id = fs.owner_id AND share_owner.status = 'active'
+              WHERE fs.file_id = f.id AND fs.owner_id = f.owner_id AND fs.recipient_id = ?
+            ) AS is_shared
      FROM files f
      LEFT JOIN users u ON u.id = f.owner_id
      WHERE f.id = ?
      LIMIT 1`
     )
-    .bind(fileId)
+    .bind(user?.id || '', fileId)
     .first()
   if (!file) {
     return jsonResponse({ error: '文件不存在' }, 404)
@@ -119,7 +132,6 @@ export async function downloadFile(request: Request, env: Env, fileId: string): 
     return jsonResponse({ error: '文件已过期' }, 410)
   }
 
-  const user = getUser(request)
   // 登录门槛：未登录访客一律 302 到登录页（含短链 302 过来的 require_login=0 访客），
   // 避免仅凭文件 UUID 绕过 file_shares 的口令 / 有效期 / 次数限制
   if (!user) {
@@ -127,13 +139,41 @@ export async function downloadFile(request: Request, env: Env, fileId: string): 
     return redirect(`/login?next=${next}`, 302)
   }
 
-  // require_login=1：仅允许 owner / admin 直接下载；其他用户必须通过分享链接下载
+  // require_login=1：允许 owner、admin 或被指定授权的接收者下载
   if (
     Number(file.require_login) === 1 &&
     user.role !== 'admin' &&
-    String(file.owner_id) !== user.id
+    String(file.owner_id) !== user.id &&
+    Number(file.is_shared) !== 1
   ) {
     return jsonResponse({ error: '无权限' }, 403)
+  }
+
+  if (
+    Number(file.require_login) === 1 &&
+    Number(file.is_shared) === 1 &&
+    String(file.owner_id) !== user.id &&
+    user.role !== 'admin'
+  ) {
+    const sharedDownload = await buildSharedDownloadResponse(env, {
+      r2_key: String(file.r2_key),
+      filename: String(file.filename),
+      expires_at: String(file.expires_at),
+      config_id: file.config_id ? String(file.config_id) : null,
+    })
+    if (!sharedDownload.ok) {
+      return jsonResponse({ error: sharedDownload.error.message }, sharedDownload.error.status)
+    }
+    await logAudit(env.DB, {
+      actorUserId: user.id,
+      action: 'FILE_DOWNLOAD',
+      targetType: 'file',
+      targetId: fileId,
+      ip: getClientIp(request),
+      userAgent: request.headers.get('User-Agent') || undefined,
+      metadata: { require_login: 1, account_share: true },
+    })
+    return sharedDownload.response
   }
 
   const r2Key = String(file.r2_key)
@@ -216,15 +256,22 @@ export async function previewFile(request: Request, env: Env, fileId: string): P
 
   const file = await withD1Retry(env.DB)
     .prepare(
-      `SELECT id, owner_id, filename, r2_key, content_type, expires_at, upload_status, config_id FROM files WHERE id = ? LIMIT 1`
+      `SELECT f.id, f.owner_id, f.filename, f.r2_key, f.content_type, f.expires_at,
+              f.upload_status, f.config_id,
+              EXISTS (
+                SELECT 1 FROM file_user_shares fs
+                JOIN users share_owner ON share_owner.id = fs.owner_id AND share_owner.status = 'active'
+                WHERE fs.file_id = f.id AND fs.owner_id = f.owner_id AND fs.recipient_id = ?
+              ) AS is_shared
+       FROM files f WHERE f.id = ? LIMIT 1`
     )
-    .bind(fileId)
+    .bind(user.id, fileId)
     .first()
 
   if (!file) {
     return jsonResponse({ error: '文件不存在' }, 404)
   }
-  if (user.role !== 'admin' && file.owner_id !== user.id) {
+  if (user.role !== 'admin' && file.owner_id !== user.id && Number(file.is_shared) !== 1) {
     return jsonResponse({ error: '无权限' }, 403)
   }
   if (file.upload_status !== 'completed') {
@@ -249,6 +296,40 @@ export async function previewFile(request: Request, env: Env, fileId: string): P
   const mode = resolvePreviewMode(contentType, extension)
   if (!mode) {
     return jsonResponse({ error: '不支持预览该文件类型' }, 415)
+  }
+
+  const isShareRecipient =
+    Number(file.is_shared) === 1 && String(file.owner_id) !== user.id && user.role !== 'admin'
+  const sharedFile = {
+    r2_key: String(file.r2_key),
+    filename: String(file.filename),
+    expires_at: String(file.expires_at),
+    config_id: file.config_id ? String(file.config_id) : null,
+  }
+
+  if (isShareRecipient && mode.responseContentType.startsWith('image/')) {
+    const preview = await buildSharedPreviewBytes(env, sharedFile, IMAGE_INLINE_MAX_BYTES)
+    if (!preview.ok) return jsonResponse({ error: preview.error.message }, preview.error.status)
+    const headers = new Headers({
+      'Content-Type': mode.responseContentType,
+      'Content-Disposition': `inline; filename="${sanitizeContentDispositionFilename(String(file.filename))}"`,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    })
+    return new Response(preview.bytes, { status: 200, headers })
+  }
+
+  if (isShareRecipient && mode.kind === 'proxy') {
+    const preview = await buildSharedPreviewText(env, sharedFile, MAX_PREVIEW_RESPONSE_BYTES)
+    if (!preview.ok) return jsonResponse({ error: preview.error.message }, preview.error.status)
+    const headers = new Headers({
+      'Content-Type': mode.responseContentType,
+      'Content-Disposition': `inline; filename="${sanitizeContentDispositionFilename(String(file.filename))}"`,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    })
+    if (preview.truncated) headers.set('X-Preview-Truncated', 'true')
+    return new Response(preview.text, { status: 200, headers })
   }
 
   const r2Key = String(file.r2_key)
@@ -567,6 +648,7 @@ function preparePermanentDeleteFileStatements(
   }
   return [
     prepareEnqueueFileDeletionIfNeeded(env.DB, { id: fileId, r2_key: opts.r2Key }, nowIso),
+    withD1Retry(env.DB).prepare('DELETE FROM file_user_shares WHERE file_id = ?').bind(fileId),
     prepareAuditLogInsert(
       env.DB,
       {
@@ -697,6 +779,7 @@ export async function permanentlyDeleteTrashFiles(request: Request, env: Env): P
 
       const [queueInsertResult] = await withD1Retry(env.DB).batch([
         prepareEnqueueFileDeletionIfNeeded(env.DB, { id: fileId, r2_key: r2Key }, now),
+        withD1Retry(env.DB).prepare('DELETE FROM file_user_shares WHERE file_id = ?').bind(fileId),
         prepareAuditLogInsert(
           env.DB,
           {

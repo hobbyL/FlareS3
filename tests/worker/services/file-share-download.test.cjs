@@ -71,6 +71,55 @@ test("buildSanitizedSharedDownloadResponse returns bounded upstream error text",
   assert.equal(result.error.message, "文件下载失败，请稍后重试");
 });
 
+test("buildSharedDownloadResponse sanitizes proxy provider responses", async () => {
+  const factory = loadModule("services/storage/factory.js");
+  const originalCreateProvider = factory.createProvider;
+  factory.createProvider = async () => ({
+    download: async () => ({
+      kind: "proxy",
+      response: new Response("hello", {
+        headers: {
+          "Content-Type": "text/plain",
+          "Content-Length": "5",
+          "Cache-Control": "public, max-age=86400",
+          "Set-Cookie": "secret=1",
+        },
+      }),
+    }),
+  });
+  clearModule("services/fileShareDownload.js");
+  const { buildSharedDownloadResponse } = loadModule(
+    "services/fileShareDownload.js",
+  );
+
+  try {
+    const result = await buildSharedDownloadResponse(
+      {},
+      {
+        r2_key: "legacy/demo.txt",
+        filename: "demo.txt",
+        expires_at: "9999-12-31T23:59:59.999Z",
+        config_id: "storage-config-1",
+      },
+    );
+
+    assert.equal(result.ok, true);
+    assert.equal(result.response.headers.get("Cache-Control"), "no-store");
+    assert.equal(
+      result.response.headers.get("X-Content-Type-Options"),
+      "nosniff",
+    );
+    assert.equal(result.response.headers.has("Set-Cookie"), false);
+    assert.equal(
+      result.response.headers.get("Content-Disposition"),
+      'attachment; filename="demo.txt"',
+    );
+    assert.equal(await result.response.text(), "hello");
+  } finally {
+    factory.createProvider = originalCreateProvider;
+  }
+});
+
 // 修复 B：file 分享下载的主路径（预签名 URL 拉取）必须走 fetchWithUpstreamTimeout，
 // 断言上游 fetch 收到 AbortSignal 超时信号
 test("buildSharedDownloadResponse fetches presigned url with AbortSignal timeout", async () => {

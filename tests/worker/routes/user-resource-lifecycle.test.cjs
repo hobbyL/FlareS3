@@ -606,6 +606,10 @@ test("permanentlyDeleteFile avoids duplicate delete_queue records on retry", asy
         value: { meta: { changes: 0 } },
       },
       {
+        match: /DELETE FROM file_user_shares WHERE file_id = \?/,
+        value: { meta: { changes: 0 } },
+      },
+      {
         match: /INSERT INTO audit_logs/,
         value: { meta: { changes: 1 } },
       },
@@ -624,7 +628,7 @@ test("permanentlyDeleteFile avoids duplicate delete_queue records on retry", asy
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { success: true, queued: false });
   assert.equal(state.batches.length, 1);
-  assert.equal(state.batches[0].length, 2);
+  assert.equal(state.batches[0].length, 3);
   assert.equal(
     state.runs.filter((entry) =>
       /INSERT INTO delete_queue \(id, file_id, r2_key, created_at, config_id, multipart_upload_id, upload_key\)/.test(

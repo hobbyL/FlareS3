@@ -22,6 +22,12 @@ import { getTextShare, upsertTextShare, deleteTextShare, viewTextShare } from '.
 import { listShares } from './routes/shares'
 import { createTextOneTimeShare, deleteTextOneTimeShare } from './routes/textOneTimeShares'
 import { globalSearch } from './routes/search'
+import {
+  addUserShares,
+  listUserShares,
+  revokeUserShare,
+  searchShareRecipients,
+} from './routes/userResourceShares'
 
 type RouteHandler = (request: Request, env: Env) => Response | Promise<Response>
 
@@ -681,6 +687,46 @@ router.get(
 router.get(
   '/api/search',
   withAuth((request, env: Env) => globalSearch(request, env))
+)
+
+// ── Account-level resource shares ──
+router.get(
+  '/api/share-recipients',
+  withAuth((request, env: Env) => searchShareRecipients(request, env))
+)
+router.get(
+  '/api/user-shares/:resourceType/:resourceId',
+  withAuth((request, env: Env) =>
+    listUserShares(
+      request,
+      env,
+      (request as any).params.resourceType,
+      (request as any).params.resourceId
+    )
+  )
+)
+router.post(
+  '/api/user-shares/:resourceType/:resourceId',
+  withAuth((request, env: Env) =>
+    addUserShares(
+      request,
+      env,
+      (request as any).params.resourceType,
+      (request as any).params.resourceId
+    )
+  )
+)
+router.delete(
+  '/api/user-shares/:resourceType/:resourceId/:recipientId',
+  withAuth((request, env: Env) =>
+    revokeUserShare(
+      request,
+      env,
+      (request as any).params.resourceType,
+      (request as any).params.resourceId,
+      (request as any).params.recipientId
+    )
+  )
 )
 
 // ── API Tokens ──

@@ -290,6 +290,52 @@ test("downloadFile allows logged-in non-owner when require_login is 0", async ()
   assert.equal(state.runs.length, 1);
 });
 
+test("downloadFile allows an explicit account recipient when require_login is 1", async () => {
+  const { db, state } = createDb({
+    firstHandlers: [
+      {
+        match:
+          /SELECT[\s\S]*FROM files(?: f)?[\s\S]*WHERE (?:f\.)?id = \?[\s\S]*LIMIT 1/,
+        value: {
+          id: "file-1",
+          owner_id: "user-1",
+          filename: "demo.txt",
+          r2_key: "flares3/config/demo.txt",
+          expires_at: "9999-12-31T23:59:59.999Z",
+          upload_status: "completed",
+          require_login: 1,
+          owner_status: "active",
+          is_shared: 1,
+        },
+      },
+    ],
+    runHandlers: [
+      { match: /INSERT INTO audit_logs/, value: { meta: { changes: 1 } } },
+    ],
+  });
+  const sharing = loadModule("services/fileShareDownload.js");
+  const originalBuildSharedDownloadResponse =
+    sharing.buildSharedDownloadResponse;
+  sharing.buildSharedDownloadResponse = async () => ({
+    ok: true,
+    response: new Response("shared file body", { status: 200 }),
+  });
+  const { files } = loadFilesRouteModules();
+
+  const request = createAuthedGetRequest(
+    "https://example.com/api/files/file-1/download",
+  );
+  request.user = { ...request.user, id: "user-2" };
+  try {
+    const response = await files.downloadFile(request, { DB: db }, "file-1");
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "shared file body");
+    assert.equal(state.runs.length, 1);
+  } finally {
+    sharing.buildSharedDownloadResponse = originalBuildSharedDownloadResponse;
+  }
+});
+
 test("sanitizeContentDispositionFilename strips path separators, quotes and control characters", () => {
   const r2 = loadModule("services/r2.js");
 
@@ -308,7 +354,8 @@ test("previewFile limits proxied text preview even when upstream ignores Range",
   const { db } = createDb({
     firstHandlers: [
       {
-        match: /SELECT[\s\S]*FROM files[\s\S]*WHERE id = \?[\s\S]*LIMIT 1/,
+        match:
+          /SELECT[\s\S]*FROM files(?: f)?[\s\S]*WHERE (?:f\.)?id = \?[\s\S]*LIMIT 1/,
         value: {
           id: "file-1",
           owner_id: "user-1",
@@ -355,5 +402,51 @@ test("previewFile limits proxied text preview even when upstream ignores Range",
     assert.equal(requestedRange, `bytes=0-${MAX_PREVIEW_RESPONSE_BYTES - 1}`);
   } finally {
     global.fetch = originalFetch;
+  }
+});
+
+test("previewFile serves explicit recipients through the bounded shared text preview", async () => {
+  const { db } = createDb({
+    firstHandlers: [
+      {
+        match:
+          /SELECT[\s\S]*FROM files(?: f)?[\s\S]*WHERE (?:f\.)?id = \?[\s\S]*LIMIT 1/,
+        value: {
+          id: "file-1",
+          owner_id: "user-1",
+          filename: "demo.txt",
+          r2_key: "flares3/config/demo.txt",
+          content_type: "text/plain",
+          expires_at: "9999-12-31T23:59:59.999Z",
+          upload_status: "completed",
+          config_id: null,
+          is_shared: 1,
+        },
+      },
+    ],
+  });
+  const sharing = loadModule("services/fileShareDownload.js");
+  const originalBuildSharedPreviewText = sharing.buildSharedPreviewText;
+  let requestedLimit = 0;
+  sharing.buildSharedPreviewText = async (_env, _file, maxBytes) => {
+    requestedLimit = maxBytes;
+    return { ok: true, text: "shared preview", truncated: false };
+  };
+  const { MAX_PREVIEW_RESPONSE_BYTES } = loadModule(
+    "services/previewResponsePolicy.js",
+  );
+  const { files } = loadFilesRouteModules();
+
+  const request = createAuthedGetRequest(
+    "https://example.com/api/files/file-1/preview",
+  );
+  request.user = { ...request.user, id: "user-2" };
+  try {
+    const response = await files.previewFile(request, { DB: db }, "file-1");
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "shared preview");
+    assert.equal(requestedLimit, MAX_PREVIEW_RESPONSE_BYTES);
+  } finally {
+    sharing.buildSharedPreviewText = originalBuildSharedPreviewText;
   }
 });

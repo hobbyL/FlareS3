@@ -195,8 +195,13 @@ export async function listFiles(request: Request, env: Env): Promise<Response> {
   ]
   const params: unknown[] = []
   if (user.role !== 'admin' || scope === 'mine') {
-    conditions.push('f.owner_id = ?')
-    params.push(user.id)
+    conditions.push(`(f.owner_id = ? OR EXISTS (
+      SELECT 1 FROM file_user_shares fs
+      JOIN users share_owner ON share_owner.id = fs.owner_id AND share_owner.status = 'active'
+      WHERE fs.file_id = f.id AND fs.owner_id = f.owner_id AND fs.recipient_id = ?
+        AND julianday(f.expires_at) > julianday(?)
+    ))`)
+    params.push(user.id, user.id, new Date().toISOString())
   } else if (ownerId) {
     conditions.push('f.owner_id = ?')
     params.push(ownerId)
@@ -235,14 +240,18 @@ export async function listFiles(request: Request, env: Env): Promise<Response> {
     measureRouteStep(timings, 'dbRows', () =>
       withD1Retry(env.DB)
         .prepare(
-          `SELECT f.id, f.owner_id, u.username AS owner_username, f.filename, f.r2_key, f.size, f.content_type, f.expires_in, f.created_at, f.expires_at, f.upload_status, f.short_code, f.require_login, f.config_id
+          `SELECT f.id, f.owner_id, u.username AS owner_username, f.filename, f.r2_key, f.size, f.content_type, f.expires_in, f.created_at, f.expires_at, f.upload_status, f.short_code, f.require_login, f.config_id,
+                CASE WHEN f.owner_id <> ? AND EXISTS (
+                  SELECT 1 FROM file_user_shares fs
+                  WHERE fs.file_id = f.id AND fs.owner_id = f.owner_id AND fs.recipient_id = ?
+                ) THEN u.username ELSE NULL END AS shared_by
          FROM files f
          LEFT JOIN users u ON u.id = f.owner_id
          ${whereClause}
          ORDER BY ${sortColumn} ${sortDir}
          LIMIT ? OFFSET ?`
         )
-        .bind(...params, limit, offset)
+        .bind(user.id, user.id, ...params, limit, offset)
         .all()
     ),
   ])
@@ -255,7 +264,7 @@ export async function listFiles(request: Request, env: Env): Promise<Response> {
         const expiresAt = new Date(String(row.expires_at)).getTime()
         const remaining = Number.isFinite(expiresAt) ? formatDuration(expiresAt - now) : '未知'
         let downloadUrl = ''
-        const allowDirect = Number(row.require_login) === 0
+        const allowDirect = Number(row.require_login) === 0 && !row.shared_by
 
         if (
           allowDirect &&
@@ -471,8 +480,13 @@ export async function listFileDirs(request: Request, env: Env): Promise<Response
   const conditions: string[] = ["f.upload_status = 'completed'", 'f.deleted_at IS NULL']
   const params: unknown[] = []
   if (user.role !== 'admin' || scope === 'mine') {
-    conditions.push('f.owner_id = ?')
-    params.push(user.id)
+    conditions.push(`(f.owner_id = ? OR EXISTS (
+      SELECT 1 FROM file_user_shares fs
+      JOIN users share_owner ON share_owner.id = fs.owner_id AND share_owner.status = 'active'
+      WHERE fs.file_id = f.id AND fs.owner_id = f.owner_id AND fs.recipient_id = ?
+        AND julianday(f.expires_at) > julianday(?)
+    ))`)
+    params.push(user.id, user.id, new Date().toISOString())
   } else if (ownerId) {
     conditions.push('f.owner_id = ?')
     params.push(ownerId)

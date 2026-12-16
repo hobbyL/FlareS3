@@ -93,7 +93,8 @@ function assertLikeEscaped(state, expectedParam) {
     );
   }
   for (const query of queries) {
-    assert.equal(query.args[0], expectedParam);
+    const filenameParamIndex = query.sql.includes("AS shared_by") ? 2 : 0;
+    assert.equal(query.args[filenameParamIndex], expectedParam);
   }
 }
 
