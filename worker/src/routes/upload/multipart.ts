@@ -5,7 +5,6 @@ import { jsonResponse, parseJson, getUser } from '../utils'
 import {
   abortMultipartUpload,
   completeMultipartUpload,
-  deleteObject,
   generateDownloadUrl,
   generateMultipartUploadUrl,
   getObjectSize,
@@ -42,11 +41,7 @@ import {
   uploadFileExpiredError,
   uploadFileNotFoundError,
 } from '../../services/uploadErrors'
-import { prepareEnqueueFileDeletionIfNeeded } from '../../services/deleteQueue'
-import {
-  prepareConsumeUploadReservation,
-  prepareReleaseUploadReservation,
-} from '../../services/uploadReservations'
+import { prepareConsumeUploadReservation } from '../../services/uploadReservations'
 import {
   PART_SIZE,
   SHORT_CODE_MAX_ATTEMPTS,
@@ -695,9 +690,9 @@ export async function completeMultipart(request: Request, env: Env): Promise<Res
     const [updateResult] = await withD1Retry(env.DB).batch([
       withD1Retry(env.DB)
         .prepare(
-          "UPDATE files SET size = ?, upload_status = 'completed', multipart_upload_id = NULL WHERE id = ? AND upload_status = 'uploading' AND deleted_at IS NULL"
+          "UPDATE files SET size = ?, upload_status = 'completed', multipart_upload_id = NULL WHERE id = ? AND upload_status = 'uploading' AND deleted_at IS NULL AND multipart_upload_id = ?"
         )
-        .bind(sizeValidation.actualSize, file.id),
+        .bind(sizeValidation.actualSize, file.id, storedUploadId),
       prepareConsumeUploadReservation(env.DB, String(file.id), now),
     ])
 
@@ -778,7 +773,7 @@ export async function completeMultipart(request: Request, env: Env): Promise<Res
  * // 成功响应 (200)
  * {
  *   "success": true,
- *   "queued": false
+ *   "queued": true
  * }
  */
 export async function abortMultipart(request: Request, env: Env): Promise<Response> {
@@ -794,7 +789,7 @@ export async function abortMultipart(request: Request, env: Env): Promise<Respon
 
     const file = await withD1Retry(env.DB)
       .prepare(
-        'SELECT id, owner_id, r2_key, upload_status, multipart_upload_id FROM files WHERE id = ? LIMIT 1'
+        'SELECT id, owner_id, upload_status, multipart_upload_id FROM files WHERE id = ? LIMIT 1'
       )
       .bind(fileId)
       .first()
@@ -813,53 +808,18 @@ export async function abortMultipart(request: Request, env: Env): Promise<Respon
       )
     }
 
-    const r2Key = String(file.r2_key)
     const multipartUploadId = String(file.multipart_upload_id || '').trim()
-    if (!multipartUploadId) {
-      return uploadErrorResponse(multipartUploadIdMissingError())
-    }
+    if (!multipartUploadId) return uploadErrorResponse(multipartUploadIdMissingError())
 
-    const loaded = await resolveR2ConfigForKey(env, r2Key)
-    if (!loaded) return uploadErrorResponse(uploadConfigUnavailableError())
-
-    let queued = false
-    try {
-      await abortMultipartUpload(loaded.config, r2Key, multipartUploadId)
-    } catch (error) {
-      const summary = summarizeS3Error(error)
-      if (summary.httpStatusCode === 404 || summary.code === 'NoSuchUpload') {
-        try {
-          await deleteObject(loaded.config, r2Key)
-        } catch (deleteError) {
-          const deleteSummary = summarizeS3Error(deleteError)
-          if (deleteSummary.httpStatusCode !== 404 && deleteSummary.code !== 'NoSuchKey') {
-            throw deleteError
-          }
-        }
-      } else {
-        queued = true
-      }
-    }
-
+    // 同一批次中，所有副作用都要求仍持有该分片上传。0010 触发器保存原
+    // upload ID 并入队，由领取删除租约的任务处理，取消请求不直接删除最终对象。
     const now = new Date().toISOString()
-    const statements: D1PreparedStatement[] = queued
-      ? [
-          withD1Retry(env.DB)
-            .prepare("UPDATE files SET upload_status = 'deleted', deleted_at = ? WHERE id = ?")
-            .bind(now, fileId),
-          prepareEnqueueFileDeletionIfNeeded(env.DB, { id: fileId, r2_key: r2Key }, now),
-          prepareReleaseUploadReservation(env.DB, fileId, now),
-        ]
-      : [
-          withD1Retry(env.DB)
-            .prepare(
-              "UPDATE files SET upload_status = 'deleted', deleted_at = ?, multipart_upload_id = NULL WHERE id = ?"
-            )
-            .bind(now, fileId),
-          prepareReleaseUploadReservation(env.DB, fileId, now),
-        ]
-
-    statements.push(
+    const guard =
+      "id = ? AND owner_id = ? AND upload_status = 'uploading' AND deleted_at IS NULL AND multipart_upload_id = ?"
+    const params = [fileId, user.id, multipartUploadId]
+    const condition = { sql: `EXISTS (SELECT 1 FROM files WHERE ${guard})`, params }
+    const db = withD1Retry(env.DB)
+    const [, , result] = await db.batch([
       prepareAuditLogInsert(
         env.DB,
         {
@@ -869,14 +829,23 @@ export async function abortMultipart(request: Request, env: Env): Promise<Respon
           targetId: fileId,
           ip: getClientIp(request),
           userAgent: request.headers.get('User-Agent') || undefined,
-          metadata: { queued },
+          metadata: { queued: true },
         },
-        now
-      )
-    )
-    await withD1Retry(env.DB).batch(statements)
-
-    return jsonResponse({ success: true, queued })
+        now,
+        condition
+      ),
+      db
+        .prepare(
+          `UPDATE upload_reservations SET status = 'released', updated_at = ?
+        WHERE file_id = ? AND status = 'active' AND ${condition.sql}`
+        )
+        .bind(now, fileId, ...params),
+      db
+        .prepare(`UPDATE files SET upload_status = 'deleted', deleted_at = ? WHERE ${guard}`)
+        .bind(now, ...params),
+    ])
+    if (!result.meta?.changes) return uploadErrorResponse(multipartUploadNotInProgressError())
+    return jsonResponse({ success: true, queued: true })
   } catch (error) {
     return uploadErrorResponse(
       mapUnexpectedUploadError(error, {

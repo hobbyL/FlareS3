@@ -436,7 +436,8 @@ test("completeMultipart recovers crash residue when R2 merged but DB write faile
   // 恢复探测 HEAD 一次 + 大小校验 HEAD 一次，随后补状态推进并消费预约
   assert.equal(headCalls, 2);
   assert.equal(completedUpdates.length, 1);
-  assert.deepEqual(completedUpdates[0].args, [100, "file-1"]);
+  assert.deepEqual(completedUpdates[0].args, [100, "file-1", "upload-1"]);
+  assert.match(completedUpdates[0].sql, /AND multipart_upload_id = \?/);
   assert.match(completedUpdates[0].sql, /AND upload_status = 'uploading'/);
 });
 

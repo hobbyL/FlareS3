@@ -430,5 +430,5 @@ test("completeMultipart persists actual object size on success", async () => {
   assert.equal(state.deletedUpdates, 0);
   assert.equal(state.completedUpdates, 1);
   assert.equal(state.reservationUpdates, 1);
-  assert.deepEqual(state.completedUpdateArgs[0], [128, "file-1"]);
+  assert.deepEqual(state.completedUpdateArgs[0], [128, "file-1", "upload-1"]);
 });
