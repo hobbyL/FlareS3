@@ -64,6 +64,19 @@ test("wrangler.full.toml configures SPA fallback so client routes survive refres
   )?.[1];
 
   assert.ok(assetsBlock, "expected [assets] block in wrangler.full.toml");
+  const paths = assetsBlock.match(/^run_worker_first\s*=\s*(\[.*\])/m)?.[1];
+  assert.ok(
+    paths,
+    "browser navigation must reach backend routes before SPA fallback",
+  );
+  assert.deepEqual(JSON.parse(paths).sort(), [
+    "/api",
+    "/api/*",
+    "/f/*",
+    "/health",
+    "/s/*",
+    "/t/*",
+  ]);
   assert.match(
     assetsBlock,
     /^\s*not_found_handling\s*=\s*"single-page-application"\s*$/m,

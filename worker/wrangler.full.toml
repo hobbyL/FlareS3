@@ -16,6 +16,8 @@ binding = "ASSETS"
 # 缺省时 Workers Assets 内置 html_handling 会对 /setup 等客户端路由的 HTML
 # 导航请求返回 307 → /，浏览器刷新管理页即被重定向到文件页。
 not_found_handling = "single-page-application"
+# 分享和下载也会通过浏览器导航打开，必须先进入 Worker。
+run_worker_first = ["/api", "/api/*", "/s/*", "/f/*", "/t/*", "/health"]
 
 [vars]
 MAX_FILE_SIZE = "5368709120"
