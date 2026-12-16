@@ -364,6 +364,7 @@ import TableCellText from '../components/ui/table/TableCellText.vue'
 import { useMessage } from '../composables/useMessage'
 import { useResponsiveViewMode } from '../composables/useResponsiveViewMode.js'
 import { isLikelyMarkdown } from '../utils/markdown.js'
+import { getTextActionColumnWidth } from '../utils/actionColumnWidths.js'
 
 const TextsCardView = defineAsyncComponent(() => import('../components/texts/TextsCardView.vue'))
 const TextFormModal = defineAsyncComponent(() => import('../components/texts/TextFormModal.vue'))
@@ -519,14 +520,7 @@ const columns = computed(() => {
     {
       title: t('texts.columns.actions'),
       key: 'actions',
-      width:
-        locale.value === 'zh-CN'
-          ? themeStore.uiTheme === 'shadcn'
-            ? 600
-            : 640
-          : themeStore.uiTheme === 'shadcn'
-            ? 650
-            : 720,
+      width: getTextActionColumnWidth(),
       align: 'center',
       ellipsis: false,
       fixed: 'right',
@@ -660,7 +654,7 @@ const trashColumns = computed(() => {
     {
       title: t('texts.columns.actions'),
       key: 'actions',
-      width: 360,
+      width: getTextActionColumnWidth(),
       align: 'center',
       ellipsis: false,
       fixed: 'right',

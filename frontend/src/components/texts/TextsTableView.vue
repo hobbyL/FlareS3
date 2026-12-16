@@ -56,7 +56,9 @@ const emit = defineEmits(['update:page', 'update:page-size'])
 <style scoped>
 :deep(.texts-table .brutal-table),
 :deep(.texts-table .shadcn-table) {
-  table-layout: fixed;
+  width: max-content;
+  min-width: 100%;
+  table-layout: auto;
 }
 
 :deep(.texts-table .brutal-table th),
@@ -66,10 +68,19 @@ const emit = defineEmits(['update:page', 'update:page-size'])
   white-space: nowrap;
 }
 
+:deep(.texts-table th.cell-fixed-right),
+:deep(.texts-table td.cell-fixed-right) {
+  width: max-content;
+  min-width: max-content;
+}
+
 :deep(.action-buttons) {
   display: flex;
+  width: max-content;
+  min-width: max-content;
   gap: 8px;
   justify-content: center;
   align-items: center;
+  flex-wrap: nowrap;
 }
 </style>

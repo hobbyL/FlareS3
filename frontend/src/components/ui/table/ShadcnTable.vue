@@ -22,7 +22,7 @@ defineProps({
             v-for="col in columns"
             :key="col.key"
             :style="{
-              width: col.width ? `${col.width}px` : 'auto',
+              width: typeof col.width === 'number' ? `${col.width}px` : (col.width ?? 'auto'),
               textAlign: col.align || 'left',
             }"
             :class="{ 'cell-fixed-right': col.fixed === 'right' }"

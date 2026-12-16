@@ -3,6 +3,7 @@ import { FolderInput, Info, Pencil, RotateCcw, Share2, Trash, Trash2 } from 'luc
 import Button from '../ui/button/Button.vue'
 import Tag from '../ui/tag/Tag.vue'
 import TableCellText from '../ui/table/TableCellText.vue'
+import { getFileActionColumnWidth } from '../../utils/actionColumnWidths.js'
 import {
   canManageFileShare,
   formatFileBytes,
@@ -129,21 +130,7 @@ export function buildFilesTableColumns({
     {
       title: translate('files.columns.actions'),
       key: 'actions',
-      width: isTrashMode
-        ? locale === 'zh-CN'
-          ? uiTheme === 'shadcn'
-            ? 340
-            : 360
-          : uiTheme === 'shadcn'
-            ? 440
-            : 500
-        : locale === 'zh-CN'
-          ? uiTheme === 'shadcn'
-            ? 480
-            : 540
-          : uiTheme === 'shadcn'
-            ? 540
-            : 610,
+      width: getFileActionColumnWidth(),
       align: 'center',
       ellipsis: false,
       fixed: 'right',
