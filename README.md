@@ -59,6 +59,7 @@ npx wrangler d1 migrations apply "DB" --local
 - `worker/migrations/` 现在是唯一 schema 真相源；新环境只需要 `migrations apply` 即可初始化。
 - 如果本地 D1 是 migration 正式化之前留下的旧状态，`reconcile-legacy-d1-columns.mjs` 会补齐历史缺失列；新库会自动跳过。
 - 这会把本地数据库写到 `worker/.wrangler/state/v3/d1/`（Miniflare 持久化），不依赖远程 D1。
+- `npm run dev` 会在启动 Worker 前自动应用本地待执行迁移；旧版本地库仍需先运行上面的 legacy columns reconcile 命令。
 - 需要重置本地数据可删除该目录或执行 `npx wrangler d1 execute DB --local --command "DELETE FROM users;"` 等。
 
 > 说明：WebDAV / Koofr 后端的访问配置同样在管理页 `/setup` 中通过 UI 创建/管理（写入 D1）。

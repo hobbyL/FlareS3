@@ -37,6 +37,23 @@ test("D1 schema authority moved to migrations directory", () => {
   );
 });
 
+test("local Worker dev applies pending D1 migrations before startup", () => {
+  const workerPackage = JSON.parse(
+    fs.readFileSync(path.join(workerRoot, "package.json"), "utf8"),
+  );
+
+  assert.match(
+    workerPackage.scripts["db:migrate:local"],
+    /d1 migrations apply DB/,
+  );
+  assert.match(workerPackage.scripts["db:migrate:local"], /--local/);
+  assert.match(workerPackage.scripts["db:migrate:local"], /printf 'y\\n' \|/);
+  assert.match(
+    workerPackage.scripts.dev,
+    /npm run db:migrate:local && wrangler dev/,
+  );
+});
+
 test("runtime worker source no longer imports dbSchema helper", () => {
   const sourceFiles = walkFiles(path.join(workerRoot, "src"), (file) =>
     file.endsWith(".ts"),

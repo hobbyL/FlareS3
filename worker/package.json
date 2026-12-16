@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "lsof -ti :18787 | xargs kill -9 2>/dev/null; wrangler dev --port 18787 --config wrangler.toml",
+    "dev": "lsof -ti :18787 | xargs kill -9 2>/dev/null; npm run db:migrate:local && wrangler dev --port 18787 --config wrangler.toml",
+    "db:migrate:local": "printf 'y\\n' | WRANGLER_LOG_PATH=.wrangler/logs WRANGLER_SEND_METRICS=false wrangler d1 migrations apply DB --local --config wrangler.toml",
     "deploy": "wrangler deploy --config wrangler.toml",
     "deploy:dry-run": "WRANGLER_LOG_PATH=.wrangler/logs WRANGLER_SEND_METRICS=false wrangler deploy --config wrangler.toml --dry-run",
     "deploy:full": "wrangler deploy --config wrangler.full.toml",
