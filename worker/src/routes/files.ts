@@ -18,8 +18,8 @@ import {
 } from '../services/r2'
 import { logAudit, prepareAuditLogInsert } from '../services/audit'
 import { createProvider } from '../services/storage/factory'
-import { StorageError, type StorageProvider } from '../services/storage/types'
-import { R2Provider } from '../services/storage/r2-provider'
+import { StorageError } from '../services/storage/types'
+import { relocateFile, relocationProvider } from '../services/fileRelocation'
 import { normalizeStorageFilename, normalizeStoragePath } from '../services/storage/pathPolicy'
 import { extractDirFromR2Key } from '../utils/r2Dir'
 import { prepareEnqueueFileDeletionIfNeeded } from '../services/deleteQueue'
@@ -853,11 +853,71 @@ function buildMovedR2Key(r2Key: string, targetDir: string): string | null {
   return `${prefix}/${configSeg}/${dirPart}${filename}`
 }
 
+async function changeFileLocation(
+  request: Request,
+  env: Env,
+  userId: string,
+  fileId: string,
+  file: Record<string, unknown>,
+  oldKey: string,
+  newKey: string,
+  change: { filename: string } | { dir: string }
+): Promise<Response | null> {
+  const occupied = await withD1Retry(env.DB)
+    .prepare('SELECT id FROM files WHERE r2_key = ? AND id != ? LIMIT 1')
+    .bind(newKey, fileId)
+    .first('id')
+  if (occupied) return jsonResponse({ error: '同名文件已存在' }, 409)
+  const configId = file.config_id ? String(file.config_id) : null
+  const provider = await relocationProvider(env, oldKey, configId)
+  if (!provider) return jsonResponse({ error: '存储配置未找到' }, 503)
+  const label = 'filename' in change ? '重命名' : '移动'
+  try {
+    if (await provider.checkExists(newKey)) return jsonResponse({ error: '同名文件已存在' }, 409)
+  } catch (error) {
+    return jsonResponse({ error: `文件${label}校验失败：${formatUpstreamFetchError(error)}` }, 502)
+  }
+  try {
+    const status = await relocateFile(env.DB, provider, {
+      fileId,
+      oldKey,
+      newKey,
+      configId,
+      size: Number(file.size),
+      filename: 'filename' in change ? change.filename : undefined,
+      audit: {
+        actorUserId: userId,
+        action: 'filename' in change ? 'FILE_RENAME' : 'FILE_MOVE',
+        targetType: 'file',
+        targetId: fileId,
+        ip: getClientIp(request),
+        userAgent: request.headers.get('User-Agent') || undefined,
+        metadata:
+          'filename' in change
+            ? {
+                oldKey,
+                newKey,
+                oldFilename: String(file.filename || ''),
+                newFilename: change.filename,
+              }
+            : { oldKey, newKey, oldDir: extractDirFromR2Key(oldKey, configId), newDir: change.dir },
+      },
+    })
+    if (status === 'conflict') return jsonResponse({ error: '文件状态已变化，请刷新后重试' }, 409)
+    if (status === 'failed') return jsonResponse({ error: '文件记录更新失败，已恢复原路径' }, 503)
+    if (status === 'pending') return jsonResponse({ error: '文件路径正在恢复，请稍后刷新' }, 503)
+    return null
+  } catch (error) {
+    if (isRenameObjectMissingError(error))
+      return jsonResponse({ error: `文件对象不存在，无法${label}` }, 409)
+    return jsonResponse({ error: `文件${label}失败：${formatUpstreamFetchError(error)}` }, 502)
+  }
+}
+
 /**
  * 重命名文件（更新 D1 登记记录与存储 key 尾段）
  *
- * 执行顺序为「先远端后 DB」：provider.move 成功后才用带状态守卫的单 batch
- * 更新 `files.filename` / `files.r2_key` 并写审计（对齐 d1-write-consistency 状态机模式）。
+ * 与目录移动共用持久化操作记录，文件更新与成功审计在同一事务内完成。
  *
  * @route POST /api/files/:id/rename
  * @param request - HTTP 请求对象（需要认证，owner 或 admin）
@@ -953,92 +1013,17 @@ export async function renameFile(request: Request, env: Env, fileId: string): Pr
     return jsonResponse({ error: '新文件名与原文件名相同' }, 400)
   }
 
-  // D1 占用检查（files.r2_key UNIQUE，对齐 upload 的 occupied 检查；排除自身）
-  const occupied = await withD1Retry(env.DB)
-    .prepare('SELECT id FROM files WHERE r2_key = ? AND id != ? LIMIT 1')
-    .bind(newKey, fileId)
-    .first('id')
-  if (occupied) {
-    return jsonResponse({ error: '同名文件已存在' }, 409)
-  }
-
-  // 解析存储 provider：显式 provider 配置（storage/<configId>/...）或 legacy R2 key
-  let provider: StorageProvider | null = null
-  const explicitProviderConfigId = getExplicitProviderConfigId(file)
-  if (explicitProviderConfigId) {
-    provider = await createProvider(env, explicitProviderConfigId)
-    if (!provider) return jsonResponse({ error: '存储配置未找到' }, 503)
-  } else {
-    const loaded = await resolveR2ConfigForKey(env, oldKey)
-    if (!loaded) return jsonResponse({ error: '存储配置未找到' }, 503)
-    provider = new R2Provider(loaded.config)
-  }
-
-  // 远端占用检查
-  try {
-    const destExists = await provider.checkExists(newKey)
-    if (destExists) {
-      return jsonResponse({ error: '同名文件已存在' }, 409)
-    }
-  } catch (error) {
-    return jsonResponse({ error: `文件重命名校验失败：${formatUpstreamFetchError(error)}` }, 502)
-  }
-
-  // 先远端后 DB：move 成功才落库
-  try {
-    await provider.move(oldKey, newKey, { size: Number(file.size) })
-  } catch (error) {
-    if (isRenameObjectMissingError(error)) {
-      return jsonResponse({ error: '文件对象不存在，无法重命名' }, 409)
-    }
-    return jsonResponse({ error: `文件重命名失败：${formatUpstreamFetchError(error)}` }, 502)
-  }
-
-  // 带守卫的单 batch：状态被并发变更（删除/回收站）时 0 行命中
-  const now = new Date().toISOString()
-  const [updateResult] = await withD1Retry(env.DB).batch([
-    withD1Retry(env.DB)
-      .prepare(
-        "UPDATE files SET filename = ?, r2_key = ? WHERE id = ? AND upload_status = 'completed' AND deleted_at IS NULL"
-      )
-      .bind(nameResult.key, newKey, fileId),
-    prepareAuditLogInsert(
-      env.DB,
-      {
-        actorUserId: user.id,
-        action: 'FILE_RENAME',
-        targetType: 'file',
-        targetId: fileId,
-        ip: getClientIp(request),
-        userAgent: request.headers.get('User-Agent') || undefined,
-        metadata: {
-          oldKey,
-          newKey,
-          oldFilename: String(file.filename || ''),
-          newFilename: nameResult.key,
-        },
-      },
-      now
-    ),
-  ])
-
-  if (!updateResult?.meta?.changes) {
-    // 远端已 move 但 DB 未推进：warn 记录残留，与 multipart 守卫失败语义一致
-    console.warn('[files] rename: remote object moved but guarded update missed', {
-      fileId,
-      oldKey,
-      newKey,
-    })
-    return jsonResponse({ error: '文件状态已变化，请刷新后重试' }, 409)
-  }
-
+  const error = await changeFileLocation(request, env, user.id, fileId, file, oldKey, newKey, {
+    filename: nameResult.key,
+  })
+  if (error) return error
   return jsonResponse({ success: true, filename: nameResult.key, r2_key: newKey })
 }
 
 /**
  * 移动文件到目标目录（库模式目录化视图）
  *
- * 复用 rename 的「先远端后 DB + 状态守卫 batch」模式：保留 r2_key 的
+ * 复用重命名的占用检查和失败补偿：保留 r2_key 的
  * `<prefix>/<configId>` 两段与文件名，仅替换中间目录段为目标目录（空=根）。
  * 仅支持同 config 内移动（key 结构化前缀 flares3 / storage）；legacy / 未知
  * 前缀的 key 无稳定目录位，返回 409 拒绝。
@@ -1134,87 +1119,10 @@ export async function moveFile(request: Request, env: Env, fileId: string): Prom
     return jsonResponse({ error: '目标目录与当前目录相同' }, 400)
   }
 
-  // D1 占用检查（files.r2_key UNIQUE，对齐 rename 的 occupied 检查；排除自身）
-  const occupied = await withD1Retry(env.DB)
-    .prepare('SELECT id FROM files WHERE r2_key = ? AND id != ? LIMIT 1')
-    .bind(newKey, fileId)
-    .first('id')
-  if (occupied) {
-    return jsonResponse({ error: '同名文件已存在' }, 409)
-  }
-
-  // 解析存储 provider：显式 provider 配置（storage/<configId>/...）或 legacy R2 key
-  let provider: StorageProvider | null = null
-  const explicitProviderConfigId = getExplicitProviderConfigId(file)
-  if (explicitProviderConfigId) {
-    provider = await createProvider(env, explicitProviderConfigId)
-    if (!provider) return jsonResponse({ error: '存储配置未找到' }, 503)
-  } else {
-    const loaded = await resolveR2ConfigForKey(env, oldKey)
-    if (!loaded) return jsonResponse({ error: '存储配置未找到' }, 503)
-    provider = new R2Provider(loaded.config)
-  }
-
-  // 远端占用检查
-  try {
-    const destExists = await provider.checkExists(newKey)
-    if (destExists) {
-      return jsonResponse({ error: '同名文件已存在' }, 409)
-    }
-  } catch (error) {
-    return jsonResponse({ error: `文件移动校验失败：${formatUpstreamFetchError(error)}` }, 502)
-  }
-
-  // 先远端后 DB：move 成功才落库
-  try {
-    await provider.move(oldKey, newKey, { size: Number(file.size) })
-  } catch (error) {
-    if (isRenameObjectMissingError(error)) {
-      return jsonResponse({ error: '文件对象不存在，无法移动' }, 409)
-    }
-    return jsonResponse({ error: `文件移动失败：${formatUpstreamFetchError(error)}` }, 502)
-  }
-
-  // 带守卫的单 batch：状态被并发变更（删除/回收站）时 0 行命中。
-  // 移动仅改 r2_key，filename 不变。
-  const now = new Date().toISOString()
-  const oldDir = extractDirFromR2Key(oldKey, file.config_id)
-  const [updateResult] = await withD1Retry(env.DB).batch([
-    withD1Retry(env.DB)
-      .prepare(
-        "UPDATE files SET r2_key = ? WHERE id = ? AND upload_status = 'completed' AND deleted_at IS NULL"
-      )
-      .bind(newKey, fileId),
-    prepareAuditLogInsert(
-      env.DB,
-      {
-        actorUserId: user.id,
-        action: 'FILE_MOVE',
-        targetType: 'file',
-        targetId: fileId,
-        ip: getClientIp(request),
-        userAgent: request.headers.get('User-Agent') || undefined,
-        metadata: {
-          oldKey,
-          newKey,
-          oldDir,
-          newDir: targetDir,
-        },
-      },
-      now
-    ),
-  ])
-
-  if (!updateResult?.meta?.changes) {
-    // 远端已 move 但 DB 未推进：warn 记录残留，与 rename 守卫失败语义一致
-    console.warn('[files] move: remote object moved but guarded update missed', {
-      fileId,
-      oldKey,
-      newKey,
-    })
-    return jsonResponse({ error: '文件状态已变化，请刷新后重试' }, 409)
-  }
-
+  const error = await changeFileLocation(request, env, user.id, fileId, file, oldKey, newKey, {
+    dir: targetDir,
+  })
+  if (error) return error
   return jsonResponse({ success: true, r2_key: newKey, dir: targetDir })
 }
 

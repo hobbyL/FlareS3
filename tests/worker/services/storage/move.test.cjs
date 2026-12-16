@@ -180,8 +180,7 @@ test("R2Provider.move copies to dest then deletes source", async () => {
     deleteCalls.push({ receivedConfig, key });
   };
 
-  await providerModule.R2Provider.prototype.move.call(
-    { config },
+  await new providerModule.R2Provider(config).move(
     "storage/c1/demo.txt",
     "storage/c1/archive/demo.txt",
     { size: 1024 },
@@ -223,12 +222,7 @@ test("R2Provider.move surfaces copy failures without deleting the source", async
   };
 
   await assert.rejects(
-    () =>
-      providerModule.R2Provider.prototype.move.call(
-        { config },
-        "a.txt",
-        "b.txt",
-      ),
+    () => new providerModule.R2Provider(config).move("a.txt", "b.txt"),
     (error) => {
       assert.equal(error.name, "StorageError");
       assert.equal(error.code, "EntityTooLarge");
@@ -259,11 +253,7 @@ test("R2Provider.move tolerates source delete failures after a successful copy",
   const originalWarn = console.warn;
   console.warn = (line) => warnings.push(String(line));
   try {
-    await providerModule.R2Provider.prototype.move.call(
-      { config },
-      "a.txt",
-      "b.txt",
-    );
+    await new providerModule.R2Provider(config).move("a.txt", "b.txt");
   } finally {
     console.warn = originalWarn;
   }
@@ -296,11 +286,7 @@ test("R2Provider.move treats missing source after copy as success", async () => 
     throw new Error("404 delete should not warn");
   };
   try {
-    await providerModule.R2Provider.prototype.move.call(
-      { config },
-      "a.txt",
-      "b.txt",
-    );
+    await new providerModule.R2Provider(config).move("a.txt", "b.txt");
   } finally {
     console.warn = originalWarn;
   }
@@ -329,12 +315,9 @@ test("R2Provider.move routes >5GiB objects through multipart copy then deletes s
   };
 
   const size = 5 * 1024 * 1024 * 1024 + 1; // 恰好越过 5GiB 上限
-  await providerModule.R2Provider.prototype.move.call(
-    { config },
-    "huge.bin",
-    "renamed.bin",
-    { size },
-  );
+  await new providerModule.R2Provider(config).move("huge.bin", "renamed.bin", {
+    size,
+  });
 
   // >5GiB 走多段拷贝、不走单次 CopyObject；拷贝后照常删除源（move=copy+delete）
   assert.equal(singleCopyCalled, false);
@@ -368,8 +351,7 @@ test("R2Provider.move keeps the single CopyObject path for sizes at or below 5Gi
   };
   r2.deleteObject = async () => {};
 
-  await providerModule.R2Provider.prototype.move.call(
-    { config },
+  await new providerModule.R2Provider(config).move(
     "exact.bin",
     "renamed.bin",
     { size: 5 * 1024 * 1024 * 1024 }, // 恰好 5GiB：仍走单次 CopyObject
@@ -404,11 +386,7 @@ test("R2Provider.move falls back to multipart when single copy reports EntityToo
   };
   r2.deleteObject = async () => {};
 
-  await providerModule.R2Provider.prototype.move.call(
-    { config },
-    "a.bin",
-    "b.bin",
-  );
+  await new providerModule.R2Provider(config).move("a.bin", "b.bin");
 
   assert.deepEqual(multipartCalls, [
     { sourceKey: "a.bin", destKey: "b.bin", size: 7 * 1024 * 1024 * 1024 },

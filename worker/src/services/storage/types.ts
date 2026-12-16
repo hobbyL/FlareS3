@@ -88,6 +88,7 @@ export interface StorageProvider {
     options?: StorageUploadOptions
   ): Promise<StorageUploadResult>
   createFolder(key: string): Promise<void>
+  copy?(sourceKey: string, destKey: string, options?: StorageMoveOptions): Promise<void>
   /** 同一配置内移动/重命名对象（key 均为路由层校验后的规范 key）。 */
   move(sourceKey: string, destKey: string, options?: StorageMoveOptions): Promise<void>
 }

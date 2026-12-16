@@ -58,6 +58,9 @@ function createDb() {
 }
 
 test("worker.scheduled records job_runs for each cleanup task", async () => {
+  mockModule("services/fileRelocation.js", {
+    recoverRelocations: async () => ({ processed: 0, succeeded: 0 }),
+  });
   mockModule("jobs/cleanupExpired.js", {
     cleanupExpired: async () => ({
       jobName: "cleanupExpired",
@@ -111,24 +114,31 @@ test("worker.scheduled records job_runs for each cleanup task", async () => {
       /UPDATE job_runs[\s\S]*SET status = \?/.test(String(entry.sql)),
     );
 
-    assert.equal(inserts.length, 3);
-    assert.equal(updates.length, 3);
+    assert.equal(inserts.length, 4);
+    assert.equal(updates.length, 4);
     assert.deepEqual(
       inserts.map((entry) => entry.args[1]),
-      ["cleanupExpired", "cleanupDeleteQueue", "cleanupRetention"],
+      [
+        "recoverRelocations",
+        "cleanupExpired",
+        "cleanupDeleteQueue",
+        "cleanupRetention",
+      ],
     );
     assert.deepEqual(
       updates.map((entry) => entry.args[0]),
-      ["success", "success", "success"],
+      ["success", "success", "success", "success"],
     );
 
     const summaries = updates.map((entry) => JSON.parse(entry.args[3]));
     assert.deepEqual(summaries, [
+      {},
       { deletedFiles: 2 },
       { dequeuedFiles: 1 },
       { sessions: 3, rateLimits: 4, auditLogs: 2 },
     ]);
   } finally {
+    clearModule("services/fileRelocation.js");
     clearModule("jobs/cleanupExpired.js");
     clearModule("jobs/cleanupDeleteQueue.js");
     clearModule("jobs/cleanupRetention.js");

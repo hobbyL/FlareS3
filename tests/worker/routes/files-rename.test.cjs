@@ -29,6 +29,12 @@ function createLifecycleDb({ firstHandlers = [], runHandlers = [] }) {
   const state = { firsts: [], runs: [], batches: [] };
 
   function consume(list, sql, args, kind) {
+    if (
+      /^(INSERT OR IGNORE INTO|DELETE FROM|UPDATE) file_relocations/.test(sql)
+    ) {
+      if (kind === "first") return "rollback";
+      return { meta: { changes: 1 } };
+    }
     const index = list.findIndex((handler) => handler.match.test(sql));
     if (index === -1) {
       throw new Error(
@@ -121,11 +127,13 @@ function completedFileRow(overrides = {}) {
 
 function loadFilesRouteModules() {
   clearModule("routes/files.js");
+  clearModule("services/fileRelocation.js");
   clearModule("services/r2.js");
   clearModule("services/storage/r2-provider.js");
   clearModule("services/storage/factory.js");
 
   const r2 = loadModule("services/r2.js");
+  r2.getObjectSize = async () => 2048;
   const storageFactory = loadModule("services/storage/factory.js");
   const files = loadModule("routes/files.js");
   return { r2, storageFactory, files };
@@ -368,7 +376,7 @@ test("renameFile moves the legacy R2 object and updates D1 in one guarded batch"
 
   // 单 batch：守卫 UPDATE + FILE_RENAME 审计
   assert.equal(state.batches.length, 1);
-  const [update, audit] = state.batches[0];
+  const [audit, update] = state.batches[0];
   assert.match(update.sql, /UPDATE files SET filename = \?, r2_key = \?/);
   assert.match(
     update.sql,
@@ -378,6 +386,8 @@ test("renameFile moves the legacy R2 object and updates D1 in one guarded batch"
     "renamed.bin",
     "flares3/config-1/renamed.bin",
     "file-1",
+    "flares3/config-1/demo.bin",
+    audit.args.at(-1),
   ]);
   assert.match(audit.sql, /INSERT INTO audit_logs/);
   assert.equal(audit.args[1], "user-1");
@@ -425,7 +435,7 @@ test("renameFile keeps the directory prefix when renaming nested objects", async
   const payload = await response.json();
   assert.equal(payload.r2_key, "flares3/config-1/docs/deep/renamed.bin");
   assert.equal(
-    state.batches[0][0].args[1],
+    state.batches[0][1].args[1],
     "flares3/config-1/docs/deep/renamed.bin",
   );
 });
@@ -433,7 +443,7 @@ test("renameFile keeps the directory prefix when renaming nested objects", async
 test("renameFile returns 409 when the guarded update misses concurrently", async () => {
   const { r2, files } = loadFilesRouteModules();
   r2.resolveR2ConfigForKey = async () => ({ id: "config-1", config: {} });
-  r2.checkObjectExists = async () => false;
+  r2.checkObjectExists = async (_config, key) => key.endsWith("/demo.bin");
   r2.copyObject = async () => {};
   r2.deleteObject = async () => {};
 
@@ -451,7 +461,7 @@ test("renameFile returns 409 when the guarded update misses concurrently", async
           /UPDATE files SET filename = \?, r2_key = \? WHERE id = \? AND upload_status = 'completed' AND deleted_at IS NULL/,
         value: { meta: { changes: 0 } },
       },
-      { match: /INSERT INTO audit_logs/, value: { meta: { changes: 1 } } },
+      { match: /INSERT INTO audit_logs/, value: { meta: { changes: 0 } } },
     ],
   });
 
@@ -472,11 +482,7 @@ test("renameFile returns 409 when the guarded update misses concurrently", async
   assert.deepEqual(await response.json(), {
     error: "文件状态已变化，请刷新后重试",
   });
-  assert.equal(
-    state.batches.length,
-    1,
-    "守卫未命中时 batch 仍执行（审计已随 batch 写入）",
-  );
+  assert.equal(state.batches.length, 1, "守卫未命中时成功审计也受同一条件约束");
 });
 
 test("renameFile no longer rejects >5GiB objects: provider.move success proceeds to the guarded update", async () => {

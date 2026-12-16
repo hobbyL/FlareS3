@@ -64,6 +64,7 @@ function createAdminRequest() {
 }
 
 const JOB_MODULES = [
+  "jobs/recoverRelocations.js",
   "jobs/cleanupExpired.js",
   "jobs/cleanupDeleteQueue.js",
   "jobs/cleanupRetention.js",
@@ -74,13 +75,14 @@ function clearJobMocks() {
   clearModule("routes/adminJobs.js");
 }
 
-test("runAdminJob only whitelists the three cleanup jobs", () => {
+test("runAdminJob whitelists scheduled cleanup and relocation recovery jobs", () => {
   clearJobMocks();
   const { ADMIN_JOB_NAMES } = loadAdminJobs();
   assert.deepEqual(ADMIN_JOB_NAMES, [
     "cleanupExpired",
     "cleanupDeleteQueue",
     "cleanupRetention",
+    "recoverRelocations",
   ]);
   clearJobMocks();
 });

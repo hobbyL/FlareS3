@@ -134,6 +134,9 @@ test("worker emits structured request error logs for 5xx responses", async () =>
 });
 
 test("worker emits structured scheduled cleanup summary logs", async () => {
+  mockModule("services/fileRelocation.js", {
+    recoverRelocations: async () => ({ processed: 1, succeeded: 1 }),
+  });
   mockModule("jobs/cleanupExpired.js", {
     cleanupExpired: async () => ({ deletedFiles: 2 }),
   });
@@ -166,6 +169,7 @@ test("worker emits structured scheduled cleanup summary logs", async () => {
       log,
       "expected a structured scheduled.cleanup.completed log entry",
     );
+    assert.equal(log.recoverRelocations.succeeded, 1);
     assert.deepEqual(log.cleanupExpired, { deletedFiles: 2 });
     assert.deepEqual(log.cleanupDeleteQueue, { dequeuedFiles: 1 });
     assert.deepEqual(log.cleanupRetention, {
@@ -175,6 +179,7 @@ test("worker emits structured scheduled cleanup summary logs", async () => {
     });
   } finally {
     console.info = originalConsoleInfo;
+    clearModule("services/fileRelocation.js");
     clearModule("jobs/cleanupExpired.js");
     clearModule("jobs/cleanupDeleteQueue.js");
     clearModule("jobs/cleanupRetention.js");

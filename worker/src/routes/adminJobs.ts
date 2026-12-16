@@ -2,6 +2,7 @@ import type { Env } from '../config/env'
 import { cleanupExpired } from '../jobs/cleanupExpired'
 import { cleanupDeleteQueue } from '../jobs/cleanupDeleteQueue'
 import { cleanupRetention } from '../jobs/cleanupRetention'
+import { recoverFileRelocations } from '../jobs/recoverRelocations'
 import {
   buildJobResult,
   finishJobRun,
@@ -16,13 +17,14 @@ import { getUser, jsonResponse } from './utils'
 /**
  * 可手动触发的定时任务白名单。
  *
- * 仅映射三个既有 cleanup job（与 scheduled.ts 同一入口），未在表内的名称
+ * 仅映射已注册的清理和恢复任务（与 scheduled.ts 同一入口），未在表内的名称
  * 一律拒绝，避免 `:name` 路径参数演化为任意代码执行入口。
  */
 const JOB_HANDLERS: Record<string, (env: Env) => Promise<JobExecutionResult>> = {
   cleanupExpired: (env) => cleanupExpired(env),
   cleanupDeleteQueue: (env) => cleanupDeleteQueue(env),
   cleanupRetention: (env) => cleanupRetention(env),
+  recoverRelocations: recoverFileRelocations,
 }
 
 /** 允许手动触发的任务名列表（供路由与测试复用） */
@@ -39,7 +41,7 @@ export const ADMIN_JOB_NAMES = Object.keys(JOB_HANDLERS)
  * @route POST /api/admin/jobs/:name/run
  * @param request - HTTP 请求对象（需要管理员权限）
  * @param env - Cloudflare Workers 环境变量
- * @param jobName - 任务名，必须是 cleanupExpired / cleanupDeleteQueue / cleanupRetention 之一
+ * @param jobName - 任务名，必须是 ADMIN_JOB_NAMES 之一
  * @returns JSON 响应，包含本次 job 执行的状态与处理量摘要
  *
  * @example

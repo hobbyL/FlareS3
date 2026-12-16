@@ -181,7 +181,7 @@ export class R2Provider implements StorageProvider {
     }
   }
 
-  async move(sourceKey: string, destKey: string, options?: { size?: number }): Promise<void> {
+  async copy(sourceKey: string, destKey: string, options?: { size?: number }): Promise<void> {
     const size = options?.size
     const knownSize = typeof size === 'number' && Number.isFinite(size) ? size : null
 
@@ -204,9 +204,11 @@ export class R2Provider implements StorageProvider {
     } catch (error) {
       throw wrapS3Error(error)
     }
+  }
 
-    // copy 成功后删除源对象；非原子两步。delete 失败仅 warn（与 deleteByPrefix 容错语义
-    // 一致）：残留源对象可由用户手动清理，幂等重试同一 move 即可收敛
+  async move(sourceKey: string, destKey: string, options?: { size?: number }): Promise<void> {
+    await this.copy(sourceKey, destKey, options)
+    // 挂载操作没有文件库的持久化记录，保留原有的尽力清理语义。
     try {
       await r2DeleteObject(this.config, sourceKey)
     } catch (error) {

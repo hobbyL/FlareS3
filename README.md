@@ -128,6 +128,14 @@ npm run verify:release
 - 单 Worker 全栈部署：
   - Worker 名称：`flares3-spa`（见 `worker/wrangler.full.toml`）
 
+### 重命名与移动恢复（0011）
+
+发布前先应用 [0011_file_relocations.sql](worker/migrations/0011_file_relocations.sql)。两条 GitHub Actions 发布流程都会先执行迁移。手动部署时请按照下方步骤迁移后再更新 Worker。
+
+- 重命名与移动期间会保留原路径和目标路径，文件记录与成功审计在同一事务内提交。中断超过一小时的操作由每小时的 `recoverRelocations` 任务重试，每轮最多处理 20 条。管理员也可以在仪表盘触发该任务。
+- 恢复失败时查看任务记录和 `files.relocation.retry` 日志。操作记录中的 `file_id`、`old_key`、`new_key` 与 `phase` 可用于核对数据库和存储对象。无法确认恢复路径时保留记录，避免覆盖已有对象。
+- 取消分片上传后立即释放个人上传预留，远端清理由删除队列在凭据保护期结束后执行。
+
 ### 审计修复版本升级说明（0010）
 
 本版本依赖 `worker/migrations/0010_file_operation_lifecycle.sql`，必须先应用迁移，再发布新代码。两条 GitHub Actions 发布链路均已按此顺序执行；手动部署也需完成下方的 migration 步骤。

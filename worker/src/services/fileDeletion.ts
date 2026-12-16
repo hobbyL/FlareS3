@@ -19,6 +19,7 @@ export async function claimFileDeletion(
       `UPDATE files SET deletion_started_at = COALESCE(deletion_started_at, ?),
          deletion_token = ?, deletion_lease_until = ?
        WHERE id = ? AND r2_key = ? AND upload_status = 'deleted' AND deleted_at IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM file_relocations WHERE file_id = files.id)
          AND (deletion_lease_until IS NULL OR deletion_lease_until < ? OR deletion_token = ?)
          ${queueId ? 'AND EXISTS (SELECT 1 FROM delete_queue WHERE id = ? AND file_id = files.id AND processed_at IS NULL)' : ''}` +
         ` AND (upload_updated_at IS NULL OR (upload_key IS NULL AND multipart_upload_id IS NULL AND r2_key NOT LIKE 'storage/%/.pending/%') OR upload_updated_at < ?)`

@@ -1,5 +1,6 @@
 import type { Env } from './config/env'
 import { cleanupExpired } from './jobs/cleanupExpired'
+import { recoverFileRelocations } from './jobs/recoverRelocations'
 import { cleanupDeleteQueue } from './jobs/cleanupDeleteQueue'
 import { cleanupRetention } from './jobs/cleanupRetention'
 import {
@@ -13,6 +14,7 @@ import { logStructured, serializeError } from './utils/log'
 export async function handleScheduled(env: Env): Promise<void> {
   const failures: JobExecutionResult[] = []
   const jobs = [
+    ['recoverRelocations', () => recoverFileRelocations(env)],
     ['cleanupExpired', () => cleanupExpired(env)],
     ['cleanupDeleteQueue', () => cleanupDeleteQueue(env)],
     ['cleanupRetention', () => cleanupRetention(env)],

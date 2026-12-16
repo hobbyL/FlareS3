@@ -235,7 +235,7 @@ export default {
 
   /**
    * 手动触发一个定时清理任务（admin-only）
-   * @param {string} name - 任务名：cleanupExpired / cleanupDeleteQueue / cleanupRetention
+   * @param {string} name - 任务名：cleanupExpired / cleanupDeleteQueue / cleanupRetention / recoverRelocations
    * @returns {Promise<{job_name: string, status: string, duration_ms: number, processed: number, succeeded: number, failed: number, details: object}>}
    */
   runAdminJob(name) {

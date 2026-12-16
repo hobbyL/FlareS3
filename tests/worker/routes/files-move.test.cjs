@@ -17,6 +17,12 @@ const clearModule = (p) => {
 function createLifecycleDb({ firstHandlers = [], runHandlers = [] }) {
   const state = { firsts: [], runs: [], batches: [] };
   const consume = (list, sql, args, kind) => {
+    if (
+      /^(INSERT OR IGNORE INTO|DELETE FROM|UPDATE) file_relocations/.test(sql)
+    ) {
+      if (kind === "first") return "rollback";
+      return { meta: { changes: 1 } };
+    }
     const index = list.findIndex((h) => h.match.test(sql));
     if (index === -1)
       throw new Error(
@@ -85,10 +91,12 @@ function completedFileRow(overrides = {}) {
 
 function loadFilesRouteModules() {
   clearModule("routes/files.js");
+  clearModule("services/fileRelocation.js");
   clearModule("services/r2.js");
   clearModule("services/storage/r2-provider.js");
   clearModule("services/storage/factory.js");
   const r2 = loadModule("services/r2.js");
+  r2.getObjectSize = async () => 2048;
   const storageFactory = loadModule("services/storage/factory.js");
   const files = loadModule("routes/files.js");
   return { r2, storageFactory, files };
@@ -312,14 +320,19 @@ test("moveFile moves the object and updates D1 in one guarded batch", async () =
     },
   ]);
   assert.equal(state.batches.length, 1);
-  const [update, audit] = state.batches[0];
+  const [audit, update] = state.batches[0];
   assert.match(update.sql, /UPDATE files SET r2_key = \?/);
   assert.doesNotMatch(update.sql, /filename/);
   assert.match(
     update.sql,
     /AND upload_status = 'completed' AND deleted_at IS NULL/,
   );
-  assert.deepEqual(update.args, ["storage/config-1/images/demo.bin", "file-1"]);
+  assert.deepEqual(update.args, [
+    "storage/config-1/images/demo.bin",
+    "file-1",
+    "storage/config-1/docs/demo.bin",
+    audit.args.at(-1),
+  ]);
   assert.match(audit.sql, /INSERT INTO audit_logs/);
   assert.equal(audit.args[2], "FILE_MOVE");
   assert.equal(audit.args[3], "file");
@@ -359,7 +372,7 @@ test("moveFile moving to root clears the directory segment", async () => {
   const payload = await response.json();
   assert.equal(payload.r2_key, "flares3/config-1/demo.bin");
   assert.equal(payload.dir, "");
-  assert.equal(state.batches[0][0].args[0], "flares3/config-1/demo.bin");
+  assert.equal(state.batches[0][1].args[0], "flares3/config-1/demo.bin");
 });
 
 test("moveFile no longer rejects >5GiB objects: provider.move success proceeds to the guarded update", async () => {
@@ -420,8 +433,8 @@ test("moveFile returns 503 when the storage config cannot be resolved", async ()
 test("moveFile returns 409 when the guarded update misses concurrently", async () => {
   const { storageFactory, files } = loadFilesRouteModules();
   storageFactory.createProvider = async () => ({
-    async checkExists() {
-      return false;
+    async checkExists(key) {
+      return key.endsWith("/docs/demo.bin");
     },
     async move() {},
   });
@@ -436,7 +449,7 @@ test("moveFile returns 409 when the guarded update misses concurrently", async (
           /UPDATE files SET r2_key = \? WHERE id = \? AND upload_status = 'completed' AND deleted_at IS NULL/,
         value: { meta: { changes: 0 } },
       },
-      { match: /INSERT INTO audit_logs/, value: { meta: { changes: 1 } } },
+      { match: /INSERT INTO audit_logs/, value: { meta: { changes: 0 } } },
     ],
   });
   const originalWarn = console.warn;
