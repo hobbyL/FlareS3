@@ -738,28 +738,38 @@ const loadUsers = async () => {
   }
 }
 
+let directoryRequestId = 0
+let requestedMode = filesStore.mode
 const loadFiles = async ({
   page = pagination.value.page,
   append = false,
-  mode = filesStore.mode,
+  mode = requestedMode,
 } = {}) => {
+  requestedMode = mode
+  const result = filesStore.fetchFiles(page, pagination.value.pageSize, buildQueryParams(mode), {
+    append,
+    mode,
+  })
+  const requestId = filesStore.requestId
   try {
-    await filesStore.fetchFiles(page, pagination.value.pageSize, buildQueryParams(mode), {
-      append,
-      mode,
-    })
+    if (!(await result) || requestId !== filesStore.requestId) return false
     hasLoadedOnce.value = true
-    pagination.value.page = page
+    pagination.value.page = filesStore.page
+    return true
   } catch (error) {
+    if (requestId !== filesStore.requestId) return false
+    requestedMode = filesStore.mode
     message.error(t('files.messages.loadFilesFailed'))
+    return false
   } finally {
-    activeAction.value = ''
+    if (requestId === filesStore.requestId) activeAction.value = ''
   }
 }
 
 // 目录列表仅活动模式有意义（回收站不按目录浏览）
 const loadFileDirs = async () => {
-  if (filesStore.mode === 'trash') {
+  const requestId = ++directoryRequestId
+  if (requestedMode === 'trash') {
     fileDirs.value = []
     fileDirsTruncated.value = false
     return
@@ -770,10 +780,12 @@ const loadFileDirs = async () => {
       params.owner_id = filters.value.owner_id
     }
     const data = await api.getFileDirs(params)
+    if (requestId !== directoryRequestId) return
     fileDirs.value = Array.isArray(data?.dirs) ? data.dirs : []
     // 服务端扫描超限：目录集不完整，提示而非静默
     fileDirsTruncated.value = data?.truncated === true
   } catch (error) {
+    if (requestId !== directoryRequestId) return
     fileDirs.value = []
     fileDirsTruncated.value = false
   }
@@ -1099,7 +1111,7 @@ const handleBatchRestore = async () => {
 
 const setFilesMode = async (mode) => {
   const nextMode = mode === 'trash' ? 'trash' : 'active'
-  if (filesStore.mode === nextMode && pagination.value.page === 1) return
+  if (requestedMode === nextMode && pagination.value.page === 1) return
 
   clearSelection()
   if (nextMode === 'trash') {
@@ -1107,7 +1119,9 @@ const setFilesMode = async (mode) => {
     filters.value.sort_key = 'deleted_at__desc'
     // 回收站不按目录浏览：清空目录过滤与目录列表
     filters.value.dir = ''
+    directoryRequestId++
     fileDirs.value = []
+    fileDirsTruncated.value = false
   } else {
     if (filters.value.upload_status === 'deleted') {
       filters.value.upload_status = ''
@@ -1119,14 +1133,14 @@ const setFilesMode = async (mode) => {
   }
 
   pagination.value.page = 1
-  await loadFiles({ page: 1, mode: nextMode })
-  if (nextMode === 'active') {
+  const applied = await loadFiles({ page: 1, mode: nextMode })
+  if (applied && nextMode === 'active') {
     loadFileDirs()
   }
 }
 
 const handleUploaded = () => {
-  if (filesStore.mode === 'trash') {
+  if (requestedMode === 'trash') {
     return
   }
   if (viewMode.value === 'card') {

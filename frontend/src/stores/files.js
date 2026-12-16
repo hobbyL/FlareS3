@@ -8,30 +8,45 @@ export const useFilesStore = defineStore('files', {
     page: 1,
     limit: 20,
     loading: false,
+    requestId: 0,
     filters: {},
     mode: 'active',
   }),
 
   actions: {
     async fetchFiles(page = 1, limit = this.limit, filters = this.filters, options = {}) {
+      const requestId = ++this.requestId
+      const query = { ...filters }
+      const mode = options?.mode === 'trash' ? 'trash' : 'active'
+      const shouldAppend =
+        Boolean(options?.append) &&
+        mode === this.mode &&
+        page === this.page + 1 &&
+        limit === this.limit &&
+        Object.keys(query).length === Object.keys(this.filters).length &&
+        Object.keys(query).every((key) => query[key] === this.filters[key])
+      if (options?.append && !shouldAppend) page = 1
       this.loading = true
       try {
-        const mode = options?.mode === 'trash' ? 'trash' : 'active'
         const response =
           mode === 'trash'
-            ? await api.getTrashFiles(page, limit, filters)
-            : await api.getFiles(page, limit, filters)
+            ? await api.getTrashFiles(page, limit, query)
+            : await api.getFiles(page, limit, query)
+        if (requestId !== this.requestId) return false
         const nextFiles = response.files || []
-        const shouldAppend = Boolean(options?.append)
 
         this.files = shouldAppend ? [...this.files, ...nextFiles] : nextFiles
         this.total = response.total
         this.page = response.page
         this.limit = response.limit
-        this.filters = filters || {}
+        this.filters = query
         this.mode = mode
+        return true
+      } catch (error) {
+        if (requestId !== this.requestId) return false
+        throw error
       } finally {
-        this.loading = false
+        if (requestId === this.requestId) this.loading = false
       }
     },
 
