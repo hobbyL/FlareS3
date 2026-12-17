@@ -6,18 +6,106 @@ import { useUserOptionsStore } from './userOptions.js'
 
 /** 认证状态缓存有效期：5 分钟 */
 const DEFAULT_TTL_MS = 5 * 60 * 1000
+const AUTH_CACHE_STORAGE_KEY = 'flares3:auth-cache:v1'
 let authStatusRequest = null
 let cacheVersion = 0
 
 /** 判断是否为「请求未到达服务器」的网络失败 / 超时类 axios 错误 */
 const isNetworkError = (error) => isAxiosError(error) && !error.response
 
+function getSessionStorage() {
+  if (typeof window === 'undefined') return null
+  try {
+    return window.sessionStorage
+  } catch {
+    return null
+  }
+}
+
+function isValidCachedUser(user) {
+  return Boolean(
+    user &&
+    typeof user.id === 'string' &&
+    user.id &&
+    typeof user.username === 'string' &&
+    ['admin', 'user'].includes(user.role) &&
+    user.status === 'active'
+  )
+}
+
+function normalizeCachedUser(user) {
+  if (!isValidCachedUser(user)) return null
+  return {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    status: user.status,
+  }
+}
+
+function clearPersistedAuth() {
+  try {
+    getSessionStorage()?.removeItem(AUTH_CACHE_STORAGE_KEY)
+  } catch {
+    // Storage may be unavailable in private or restricted browser contexts.
+  }
+}
+
+function readPersistedAuth() {
+  const storage = getSessionStorage()
+  if (!storage) return null
+
+  try {
+    const value = JSON.parse(storage.getItem(AUTH_CACHE_STORAGE_KEY) || 'null')
+    const checkedAt = Number(value?.checkedAt)
+    const age = Date.now() - checkedAt
+    const user = normalizeCachedUser(value?.user)
+    if (
+      value?.version !== 1 ||
+      !user ||
+      !Number.isFinite(checkedAt) ||
+      checkedAt <= 0 ||
+      age < 0 ||
+      age >= DEFAULT_TTL_MS
+    ) {
+      clearPersistedAuth()
+      return null
+    }
+
+    return { user, checkedAt }
+  } catch {
+    clearPersistedAuth()
+    return null
+  }
+}
+
+function persistAuth(user, checkedAt) {
+  const cachedUser = normalizeCachedUser(user)
+  if (!cachedUser || !Number.isFinite(checkedAt) || checkedAt <= 0) {
+    clearPersistedAuth()
+    return
+  }
+
+  try {
+    getSessionStorage()?.setItem(
+      AUTH_CACHE_STORAGE_KEY,
+      JSON.stringify({ version: 1, user: cachedUser, checkedAt })
+    )
+  } catch {
+    // The in-memory auth cache remains usable when sessionStorage is unavailable.
+  }
+}
+
 export const useAuthStore = defineStore('auth', {
-  state: () => ({
-    isAuthenticated: false,
-    user: null,
-    checkedAt: 0,
-  }),
+  state: () => {
+    const cached = readPersistedAuth()
+    return {
+      isAuthenticated: Boolean(cached),
+      user: cached?.user || null,
+      checkedAt: cached?.checkedAt || 0,
+      restoredFromSessionStorage: Boolean(cached),
+    }
+  },
 
   getters: {
     isAdmin: (state) => state.user?.role === 'admin',
@@ -34,6 +122,8 @@ export const useAuthStore = defineStore('auth', {
           this.isAuthenticated = true
           this.user = response.user
           this.checkedAt = Date.now()
+          this.restoredFromSessionStorage = false
+          persistAuth(this.user, this.checkedAt)
           return { success: true }
         }
         return { success: false, message: response.message, code: response.code }
@@ -93,6 +183,12 @@ export const useAuthStore = defineStore('auth', {
           this.isAuthenticated = authenticated
           this.user = response.user || null
           this.checkedAt = authenticated ? Date.now() : 0
+          this.restoredFromSessionStorage = false
+          if (authenticated) {
+            persistAuth(this.user, this.checkedAt)
+          } else {
+            clearPersistedAuth()
+          }
           return authenticated
         })
         .catch((error) => {
@@ -136,6 +232,8 @@ export const useAuthStore = defineStore('auth', {
       useStorageConfigsStore().invalidate()
       this.isAuthenticated = false
       this.user = null
+      this.restoredFromSessionStorage = false
+      clearPersistedAuth()
     },
 
     /** 丢弃认证状态缓存，并让在途请求的结果失效 */
@@ -143,6 +241,8 @@ export const useAuthStore = defineStore('auth', {
       cacheVersion += 1
       authStatusRequest = null
       this.checkedAt = 0
+      this.restoredFromSessionStorage = false
+      clearPersistedAuth()
     },
   },
 })

@@ -6,16 +6,20 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import router from './router'
 import App from './App.vue'
+import { useAuthStore } from './stores/auth'
 import { useThemeStore } from './stores/theme'
 import { i18n } from './locales'
 import { useMessage, ensureMessageInstance } from './composables/useMessage'
 import { initPerformanceMonitoring } from './utils/performance'
 import { initUploadResume } from './utils/uploadResume'
+import { buildLoginRouteLocation } from './utils/authRedirect.js'
 
 const app = createApp(App)
 const pinia = createPinia()
 
 useThemeStore(pinia).init()
+const authStore = useAuthStore(pinia)
+const shouldRevalidateRestoredAuth = authStore.restoredFromSessionStorage
 
 app.use(pinia)
 app.use(i18n)
@@ -56,4 +60,24 @@ initPerformanceMonitoring()
 // 初始化断点续传（清理过期进度）
 initUploadResume()
 
+const restoredAuthCheck = shouldRevalidateRestoredAuth ? authStore.checkAuth({ force: true }) : null
+
 app.mount('#app')
+
+// Reuse the last successful same-tab auth result for the initial render.
+// The API remains protected by Worker auth middleware while this check runs.
+if (restoredAuthCheck) {
+  void Promise.all([router.isReady(), restoredAuthCheck]).then(([, isValid]) => {
+    const currentRoute = router.currentRoute.value
+    if (!currentRoute.meta.requiresAuth) return
+
+    if (!isValid) {
+      void router.replace(buildLoginRouteLocation(currentRoute.fullPath))
+      return
+    }
+
+    if (currentRoute.meta.requiresAdmin && !authStore.isAdmin) {
+      void router.replace('/')
+    }
+  })
+}

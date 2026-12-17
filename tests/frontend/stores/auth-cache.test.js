@@ -14,8 +14,24 @@ const realGetAuthStatus = api.getAuthStatus;
 const realLogin = api.login;
 const realLogout = api.logout;
 const realNow = Date.now;
+const AUTH_CACHE_STORAGE_KEY = "flares3:auth-cache:v1";
 
-function setup() {
+function createSessionStorage() {
+  const values = new Map();
+  return {
+    getItem(key) {
+      return values.get(key) ?? null;
+    },
+    setItem(key, value) {
+      values.set(key, String(value));
+    },
+    removeItem(key) {
+      values.delete(key);
+    },
+  };
+}
+
+function setup({ skipInvalidate = false } = {}) {
   useFreshPinia();
   Date.now = realNow;
   api.getAuthStatus = realGetAuthStatus;
@@ -23,7 +39,7 @@ function setup() {
   api.logout = realLogout;
   const store = useAuthStore();
   // 模块级的在途请求/缓存代次是跨实例共享的，逐用例重置
-  store.invalidate();
+  if (!skipInvalidate) store.invalidate();
   return store;
 }
 
@@ -41,8 +57,105 @@ function stubAuthStatus(responses) {
 
 const AUTHENTICATED = {
   authenticated: true,
-  user: { id: "u1", role: "admin" },
+  user: { id: "u1", username: "alice", role: "admin", status: "active" },
 };
+
+test("成功认证写入同标签页缓存，并在有效期内恢复", async () => {
+  const originalWindow = globalThis.window;
+  const sessionStorage = createSessionStorage();
+  globalThis.window = { sessionStorage };
+
+  try {
+    const store = setup({ skipInvalidate: true });
+    const calls = stubAuthStatus([
+      {
+        authenticated: true,
+        user: {
+          ...AUTHENTICATED.user,
+          quota_bytes: 123,
+          apiToken: "must-not-persist",
+        },
+      },
+      AUTHENTICATED,
+    ]);
+
+    assert.equal(await store.checkAuth(), true);
+    const saved = JSON.parse(sessionStorage.getItem(AUTH_CACHE_STORAGE_KEY));
+    assert.equal(saved.version, 1);
+    assert.deepEqual(saved.user, AUTHENTICATED.user);
+
+    const restoredStore = useAuthStore(useFreshPinia());
+    assert.equal(restoredStore.isAuthenticated, true);
+    assert.equal(restoredStore.restoredFromSessionStorage, true);
+    assert.deepEqual(restoredStore.user, AUTHENTICATED.user);
+    assert.equal(await restoredStore.checkAuth(), true);
+    assert.equal(calls.length, 1, "恢复缓存的首屏不应等待重复的状态请求");
+
+    assert.equal(await restoredStore.checkAuth({ force: true }), true);
+    assert.equal(calls.length, 2, "后台强制复核仍需请求服务端");
+    assert.notEqual(sessionStorage.getItem(AUTH_CACHE_STORAGE_KEY), null);
+  } finally {
+    if (originalWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = originalWindow;
+    }
+  }
+});
+
+test("本地退出会清除持久化的认证缓存", async () => {
+  const originalWindow = globalThis.window;
+  const sessionStorage = createSessionStorage();
+  globalThis.window = { sessionStorage };
+
+  try {
+    const store = setup();
+    stubAuthStatus(AUTHENTICATED);
+
+    assert.equal(await store.checkAuth(), true);
+    assert.notEqual(sessionStorage.getItem(AUTH_CACHE_STORAGE_KEY), null);
+
+    store.logoutLocal();
+
+    assert.equal(sessionStorage.getItem(AUTH_CACHE_STORAGE_KEY), null);
+    assert.equal(store.isAuthenticated, false);
+    assert.equal(store.user, null);
+  } finally {
+    if (originalWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = originalWindow;
+    }
+  }
+});
+
+test("过期或格式错误的认证缓存会被清除", () => {
+  const originalWindow = globalThis.window;
+  const sessionStorage = createSessionStorage();
+  sessionStorage.setItem(
+    AUTH_CACHE_STORAGE_KEY,
+    JSON.stringify({
+      version: 1,
+      user: AUTHENTICATED.user,
+      checkedAt: Date.now() - 5 * 60 * 1000,
+    }),
+  );
+  globalThis.window = { sessionStorage };
+
+  try {
+    const store = setup({ skipInvalidate: true });
+
+    assert.equal(store.isAuthenticated, false);
+    assert.equal(store.restoredFromSessionStorage, false);
+    assert.equal(sessionStorage.getItem(AUTH_CACHE_STORAGE_KEY), null);
+  } finally {
+    if (originalWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = originalWindow;
+    }
+  }
+});
 
 test("checkAuth 首次调用请求接口并写入缓存时间", async () => {
   const store = setup();
@@ -52,7 +165,7 @@ test("checkAuth 首次调用请求接口并写入缓存时间", async () => {
 
   assert.equal(calls.length, 1);
   assert.equal(store.isAuthenticated, true);
-  assert.deepEqual(store.user, { id: "u1", role: "admin" });
+  assert.deepEqual(store.user, AUTHENTICATED.user);
   assert.ok(store.checkedAt > 0);
   assert.equal(store.isAdmin, true);
 });
@@ -202,7 +315,7 @@ test("checkAuth 网络失败（无响应的 axios 错误）保留本地认证态
     "网络失败应沿用本地认证态返回 true（守卫照常放行）",
   );
   assert.equal(store.isAuthenticated, true, "网络失败不应登出");
-  assert.deepEqual(store.user, { id: "u1", role: "admin" });
+  assert.deepEqual(store.user, AUTHENTICATED.user);
 });
 
 test("checkAuth 收到带响应的 401 错误仍按确认未登录登出", async () => {
