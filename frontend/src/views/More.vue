@@ -394,7 +394,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onDeactivated, ref } from 'vue'
 import { HardDrive, History, LayoutDashboard, Search, Settings, Users } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -410,6 +410,7 @@ import Progress from '../components/ui/progress/Progress.vue'
 import Tag from '../components/ui/tag/Tag.vue'
 import { useLogoutConfirm } from '../composables/useLogoutConfirm.js'
 import { useMessage } from '../composables/useMessage.js'
+import { useRefreshOnActivated } from '../composables/useRefreshOnActivated'
 import { toggleLocale } from '../locales'
 import api from '../services/api.js'
 import { useAuthStore } from '../stores/auth'
@@ -547,6 +548,8 @@ const handleChangePassword = async () => {
 // ── 存储用量 ──
 const usage = ref(null)
 const usageError = ref(false)
+const usageLoading = ref(false)
+const usageLoadedOnce = ref(false)
 
 const usageScopeLabel = computed(() =>
   authStore.isAdmin ? t('more.usage.globalScope') : t('more.usage.userScope')
@@ -566,12 +569,16 @@ const usageColor = computed(() => {
 })
 
 const loadUsage = async () => {
+  usageLoading.value = true
   try {
     usageError.value = false
     usage.value = await api.getStats()
   } catch (error) {
     // 用量拉取失败不阻塞页面其余区块，显示「-」占位 + 重试入口
     usageError.value = true
+  } finally {
+    usageLoading.value = false
+    usageLoadedOnce.value = true
   }
 }
 
@@ -584,6 +591,7 @@ onMounted(() => {
 // ── 活跃会话 ──
 const sessions = ref([])
 const sessionsLoading = ref(false)
+const sessionsLoadedOnce = ref(false)
 const sessionsError = ref(false)
 const revokingId = ref('')
 const revokingOthers = ref(false)
@@ -631,9 +639,9 @@ const loadSessions = async () => {
   } catch (error) {
     // 会话列表失败不阻塞页面其余区块，显示重试入口
     sessionsError.value = true
-    sessions.value = []
   } finally {
     sessionsLoading.value = false
+    sessionsLoadedOnce.value = true
   }
 }
 
@@ -689,6 +697,7 @@ const handleRevokeAll = async () => {
 
 const tokens = ref([])
 const tokensLoading = ref(false)
+const tokensLoadedOnce = ref(false)
 const tokensError = ref(false)
 const tokenForm = ref({ name: '', expiresIn: '' })
 const creatingToken = ref(false)
@@ -726,9 +735,9 @@ const loadTokens = async () => {
   } catch (error) {
     // 令牌列表失败不阻塞页面其余区块，显示重试入口
     tokensError.value = true
-    tokens.value = []
   } finally {
     tokensLoading.value = false
+    tokensLoadedOnce.value = true
   }
 }
 
@@ -806,6 +815,21 @@ const confirmRevokeToken = async () => {
     revokingTokenId.value = ''
   }
 }
+
+useRefreshOnActivated({
+  isLoaded: () => usageLoadedOnce.value && sessionsLoadedOnce.value && tokensLoadedOnce.value,
+  isLoading: () => usageLoading.value || sessionsLoading.value || tokensLoading.value,
+  refresh: () => Promise.all([loadUsage(), loadSessions(), loadTokens()]),
+})
+
+onDeactivated(() => {
+  passwordForm.value = { currentPassword: '', newPassword: '', confirmPassword: '' }
+  showRevokeOthersModal.value = false
+  showRevokeAllModal.value = false
+  closeCreatedToken()
+  revokeTokenVisible.value = false
+  revokeTokenPendingId.value = ''
+})
 
 const { logoutConfirmVisible, logoutSubmitting, openLogoutConfirm, confirmLogout } =
   useLogoutConfirm()

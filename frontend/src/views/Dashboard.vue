@@ -66,6 +66,7 @@ import DashboardInsights from '../components/dashboard/DashboardInsights.vue'
 import OverviewCards from '../components/dashboard/OverviewCards.vue'
 import JobRunsPanel from '../components/dashboard/JobRunsPanel.vue'
 import { useMessage } from '../composables/useMessage'
+import { useRefreshOnActivated } from '../composables/useRefreshOnActivated'
 import { useIsMobile } from '../composables/useViewport.js'
 
 const message = useMessage()
@@ -162,6 +163,12 @@ const loadDashboard = async ({ source = 'init' } = {}) => {
 }
 
 const handleRefresh = () => loadDashboard({ source: 'refresh' })
+
+useRefreshOnActivated({
+  isLoaded: () => loadedOnce.value,
+  isLoading: () => loading.value || jobRunsLoading.value,
+  refresh: () => loadDashboard({ source: 'refresh' }),
+})
 
 const handleRunJob = async (jobName) => {
   if (!jobName || runningJob.value) return

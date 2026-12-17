@@ -1,11 +1,21 @@
 <template>
   <div id="app">
-    <router-view />
+    <router-view v-slot="{ Component, route }">
+      <KeepAlive
+        :key="`${authStore.user?.id || 'anonymous'}:${authStore.user?.role || 'anonymous'}`"
+        :max="9"
+      >
+        <component v-if="route.meta.keepAlive" :is="Component" :key="route.name || route.path" />
+      </KeepAlive>
+      <component v-if="!route.meta.keepAlive" :is="Component" />
+    </router-view>
   </div>
 </template>
 
 <script setup>
-// NeoBrutalism styled app - no external UI library needed
+import { useAuthStore } from './stores/auth'
+
+const authStore = useAuthStore()
 </script>
 
 <style>

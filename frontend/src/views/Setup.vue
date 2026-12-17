@@ -33,7 +33,9 @@
       </header>
 
       <section class="config-list">
-        <div v-if="loading" class="config-state">{{ t('setup.state.loading') }}</div>
+        <div v-if="loading && !hasLoadedOnce" class="config-state">
+          {{ t('setup.state.loading') }}
+        </div>
 
         <Alert v-else-if="allConfigs.length === 0" type="info" :title="t('setup.state.emptyTitle')">
           {{ t('setup.state.emptyContent') }}
@@ -241,7 +243,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
+import { ref, computed, onMounted, onDeactivated, defineAsyncComponent } from 'vue'
 import {
   AlertTriangle,
   Database,
@@ -262,6 +264,7 @@ import Alert from '../components/ui/alert/Alert.vue'
 import Tag from '../components/ui/tag/Tag.vue'
 import Progress from '../components/ui/progress/Progress.vue'
 import { useMessage } from '../composables/useMessage'
+import { useRefreshOnActivated } from '../composables/useRefreshOnActivated'
 import { useStorageConfigsStore } from '../stores/storageConfigs'
 
 const StorageConfigModal = defineAsyncComponent(
@@ -274,6 +277,7 @@ const storageConfigsStore = useStorageConfigsStore()
 const { t } = useI18n({ useScope: 'global' })
 
 const loading = ref(false)
+const hasLoadedOnce = ref(false)
 const savingDefault = ref(false)
 
 const testingId = ref('')
@@ -381,6 +385,7 @@ const refresh = async () => {
         .map((row) => ({ id: row.id, name: row.name, source: row.source })),
     }
     storageConfigs.value = configs
+    hasLoadedOnce.value = true
   } catch (error) {
     message.error(error.response?.data?.error || t('setup.messages.loadFailed'))
   } finally {
@@ -404,6 +409,20 @@ const handleSetDefault = async (id) => {
     settingDefaultId.value = ''
   }
 }
+
+onDeactivated(() => {
+  modalVisible.value = false
+  modalInitialValue.value = defaultModalInitialValue()
+  editingSecretsId.value = ''
+  editingId.value = ''
+  usageTipsVisible.value = false
+})
+
+useRefreshOnActivated({
+  isLoaded: () => hasLoadedOnce.value,
+  isLoading: () => loading.value,
+  refresh,
+})
 
 const handleTest = async (row) => {
   try {

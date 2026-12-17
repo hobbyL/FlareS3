@@ -274,7 +274,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed, watch, defineAsyncComponent } from 'vue'
+import { ref, onMounted, onDeactivated, computed, watch, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { FolderPlus, Trash2 } from 'lucide-vue-next'
@@ -295,6 +295,7 @@ import Input from '../components/ui/input/Input.vue'
 import Modal from '../components/ui/modal/Modal.vue'
 import PageSkeleton from '../components/ui/skeleton/PageSkeleton.vue'
 import { useMessage } from '../composables/useMessage'
+import { useRefreshOnActivated } from '../composables/useRefreshOnActivated'
 import { useFileSelection } from '../composables/useFileSelection.js'
 import { useResponsiveViewMode } from '../composables/useResponsiveViewMode.js'
 import {
@@ -815,6 +816,24 @@ const loadFileDirs = async () => {
     fileDirsTruncated.value = false
   }
 }
+
+useRefreshOnActivated({
+  isLoaded: () => hasLoadedOnce.value,
+  isLoading: () => filesStore.loading || userOptionsStore.loading,
+  refresh: () => Promise.all([loadFiles({ mode: requestedMode }), loadFileDirs(), loadUsers()]),
+})
+
+onDeactivated(() => {
+  showInfoModal.value = false
+  showShareModal.value = false
+  showUserShareModal.value = false
+  showRenameModal.value = false
+  showMoveModal.value = false
+  showNewFolderModal.value = false
+  showDeleteDirModal.value = false
+  showDeleteModal.value = false
+  showBatchModal.value = false
+})
 
 // 切换目录：仅改 dir + 重置页码，保持视图模式(table/card)与排序不变
 const navigateDir = (prefix) => {

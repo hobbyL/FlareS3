@@ -14,7 +14,7 @@
           class="shares-table"
           :columns="columns"
           :data="items"
-          :loading="loading"
+          :loading="initialPageLoading"
         />
 
         <div v-else class="shares-state">

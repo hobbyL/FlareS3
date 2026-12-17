@@ -78,7 +78,12 @@
         <PageSkeleton v-if="initialPageLoading" variant="table" :columns="columns.length" />
 
         <Card v-else class="audit-table-card">
-          <Table class="audit-table" :columns="columns" :data="logs" :loading="loading" />
+          <Table
+            class="audit-table"
+            :columns="columns"
+            :data="logs"
+            :loading="initialPageLoading"
+          />
 
           <Pagination
             v-if="pagination.itemCount > 0"
@@ -133,6 +138,7 @@ import Tag from '../components/ui/tag/Tag.vue'
 import Modal from '../components/ui/modal/Modal.vue'
 import TableCellText from '../components/ui/table/TableCellText.vue'
 import { useMessage } from '../composables/useMessage'
+import { useRefreshOnActivated } from '../composables/useRefreshOnActivated'
 
 const message = useMessage()
 const { t, locale, te } = useI18n({ useScope: 'global' })
@@ -496,7 +502,7 @@ const loadUsers = async () => {
   }
 }
 
-const loadLogs = async () => {
+const loadLogs = async ({ preserveSelection = false } = {}) => {
   loading.value = true
   try {
     const params = { page: pagination.value.page, limit: pagination.value.pageSize }
@@ -538,7 +544,7 @@ const loadLogs = async () => {
     const result = await api.getAudit(params)
     logs.value = result.logs || []
     pagination.value.itemCount = result.total
-    selectedIds.value = []
+    if (!preserveSelection) selectedIds.value = []
     hasLoadedOnce.value = true
   } catch (error) {
     message.error(t('audit.loadLogsFailed'))
@@ -560,6 +566,12 @@ const handleRefresh = () => {
   activeAction.value = 'refresh'
   loadLogs()
 }
+
+useRefreshOnActivated({
+  isLoaded: () => hasLoadedOnce.value,
+  isLoading: () => loading.value || userOptionsStore.loading,
+  refresh: () => Promise.all([loadLogs({ preserveSelection: true }), loadUsers()]),
+})
 
 const changePage = (page) => {
   pagination.value.page = page

@@ -90,7 +90,12 @@
 
       <section class="users-content">
         <Card class="users-table-card">
-          <Table class="users-table" :columns="columns" :data="users" :loading="loading" />
+          <Table
+            class="users-table"
+            :columns="columns"
+            :data="users"
+            :loading="initialPageLoading"
+          />
 
           <Pagination
             v-if="pagination.itemCount > 0"
@@ -204,7 +209,7 @@
 </template>
 
 <script setup>
-import { computed, ref, h, onMounted, watch } from 'vue'
+import { computed, ref, h, onMounted, onDeactivated, watch } from 'vue'
 import {
   KeyRound,
   Pencil,
@@ -235,6 +240,7 @@ import RowActionsMenu from '../components/ui/table/RowActionsMenu.vue'
 import { getRowActionsColumnWidth } from '../utils/actionColumnWidths.js'
 import UserEditModal from '../components/users/UserEditModal.vue'
 import { useMessage } from '../composables/useMessage'
+import { useRefreshOnActivated } from '../composables/useRefreshOnActivated'
 import { buildUserEditPayload } from '../utils/userManagement.js'
 
 const message = useMessage()
@@ -243,6 +249,7 @@ const authStore = useAuthStore()
 const userOptionsStore = useUserOptionsStore()
 const users = ref([])
 const loading = ref(false)
+const hasLoadedOnce = ref(false)
 const pagination = ref({ page: 1, pageSize: 20, itemCount: 0 })
 const activeAction = ref('')
 
@@ -254,6 +261,7 @@ const filters = ref({
 })
 
 const userOptionsLoading = computed(() => userOptionsStore.loading)
+const initialPageLoading = computed(() => loading.value && !hasLoadedOnce.value)
 const userOptionsUsers = computed(() => userOptionsStore.users)
 const userOptions = computed(() => [
   { label: t('users.filters.allUsers'), value: '' },
@@ -479,6 +487,7 @@ const loadUsers = async () => {
     })
     users.value = result.users || []
     pagination.value.itemCount = Number(result.total || 0)
+    hasLoadedOnce.value = true
   } catch (error) {
     message.error(t('users.messages.loadUsersFailed'))
   } finally {
@@ -739,6 +748,24 @@ watch(showEditModal, (visible) => {
   if (!visible && !updating.value) {
     editingUser.value = null
   }
+})
+
+useRefreshOnActivated({
+  isLoaded: () => hasLoadedOnce.value,
+  isLoading: () => loading.value || userOptionsStore.loading,
+  refresh: () => Promise.all([loadUsers(), loadUserOptions()]),
+})
+
+onDeactivated(() => {
+  showCreateModal.value = false
+  createForm.value = defaultCreateForm()
+  showResetModal.value = false
+  resetForm.value = { userId: '', password: '' }
+  showEditModal.value = false
+  showDisableModal.value = false
+  showDeleteModal.value = false
+  pendingDisableUser.value = null
+  pendingDeleteUser.value = null
 })
 
 onMounted(() => {

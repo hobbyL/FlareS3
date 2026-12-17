@@ -38,7 +38,11 @@
             />
           </template>
 
-          <MountTableView :columns="columns" :data="rows" :loading="loading || deleting" />
+          <MountTableView
+            :columns="columns"
+            :data="rows"
+            :loading="initialPageLoading || deleting"
+          />
 
           <Pagination
             :page="pageNumber"

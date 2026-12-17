@@ -169,7 +169,7 @@
             v-if="viewMode === 'table'"
             :columns="trashColumns"
             :data="texts"
-            :loading="loading"
+            :loading="initialPageLoading"
             :total="pagination.itemCount"
             :page="pagination.page"
             :page-size="pagination.pageSize"
@@ -187,7 +187,7 @@
             v-if="viewMode === 'table'"
             :columns="columns"
             :data="texts"
-            :loading="loading"
+            :loading="initialPageLoading"
             :total="pagination.itemCount"
             :page="pagination.page"
             :page-size="pagination.pageSize"
@@ -330,7 +330,7 @@
 </template>
 
 <script setup>
-import { computed, h, onMounted, ref, watch, defineAsyncComponent } from 'vue'
+import { computed, h, onMounted, onDeactivated, ref, watch, defineAsyncComponent } from 'vue'
 import {
   ArchiveRestore,
   Eye,
@@ -363,6 +363,7 @@ import Tooltip from '../components/ui/tooltip/Tooltip.vue'
 import TableCellText from '../components/ui/table/TableCellText.vue'
 import RowActionsMenu from '../components/ui/table/RowActionsMenu.vue'
 import { useMessage } from '../composables/useMessage'
+import { useRefreshOnActivated } from '../composables/useRefreshOnActivated'
 import { useResponsiveViewMode } from '../composables/useResponsiveViewMode.js'
 import { isLikelyMarkdown } from '../utils/markdown.js'
 import { getTextActionColumnWidth } from '../utils/actionColumnWidths.js'
@@ -1034,6 +1035,25 @@ const applySearchFromRoute = () => {
     filters.value.q = term
   }
 }
+
+useRefreshOnActivated({
+  isLoaded: () => hasLoadedOnce.value,
+  isLoading: () => loading.value || userOptionsStore.loading,
+  refresh: () => Promise.all([loadTexts(), loadUsers()]),
+})
+
+onDeactivated(() => {
+  createModalVisible.value = false
+  editModalVisible.value = false
+  viewModalVisible.value = false
+  qrModalVisible.value = false
+  shareModalVisible.value = false
+  userShareModalVisible.value = false
+  accessLogModalVisible.value = false
+  showDeleteModal.value = false
+  showPermanentModal.value = false
+  showClearTrashModal.value = false
+})
 
 onMounted(() => {
   applySearchFromRoute()

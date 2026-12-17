@@ -129,11 +129,20 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch, defineAsyncComponent } from 'vue'
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  onDeactivated,
+  ref,
+  watch,
+  defineAsyncComponent,
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '../services/api'
 import AppLayout from '../components/layout/AppLayout.vue'
 import { useMessage } from '../composables/useMessage'
+import { useRefreshOnActivated } from '../composables/useRefreshOnActivated'
 import { useMountBrowser } from '../composables/useMountBrowser.js'
 import { useMountConfigs } from '../composables/useMountConfigs.js'
 import { useResponsiveViewMode } from '../composables/useResponsiveViewMode.js'
@@ -715,6 +724,24 @@ watch(
 onMounted(async () => {
   prefixInput.value = prefix.value
   await loadConfigs()
+})
+
+useRefreshOnActivated({
+  isLoaded: () => hasLoadedOnce.value,
+  isLoading: () => configsLoading.value || loading.value,
+  refresh: async () => {
+    await loadConfigs()
+    if (selectedConfigId.value) await loadObjects()
+  },
+})
+
+onDeactivated(() => {
+  previewModalVisible.value = false
+  showDeleteModal.value = false
+  showFolderModal.value = false
+  showMoveModal.value = false
+  showCrossCopyModal.value = false
+  handleFolderShareModalUpdate(false)
 })
 
 onUnmounted(() => {

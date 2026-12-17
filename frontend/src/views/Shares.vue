@@ -89,7 +89,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch, defineAsyncComponent } from 'vue'
+import { computed, onMounted, onDeactivated, ref, watch, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
@@ -98,6 +98,7 @@ import { useUserOptionsStore } from '../stores/userOptions'
 import api from '../services/api'
 import AppLayout from '../components/layout/AppLayout.vue'
 import { useMessage } from '../composables/useMessage'
+import { useRefreshOnActivated } from '../composables/useRefreshOnActivated'
 import { useShareFilters } from '../composables/useShareFilters.js'
 import { useShareSelection } from '../composables/useShareSelection.js'
 import { useIsMobile } from '../composables/useViewport.js'
@@ -276,8 +277,8 @@ async function loadOwnerOptions() {
   }
 }
 
-async function loadShares() {
-  clearSelection()
+async function loadShares({ preserveSelection = false } = {}) {
+  if (!preserveSelection) clearSelection()
   loading.value = true
   loadFailed.value = false
 
@@ -301,8 +302,10 @@ async function loadShares() {
     hasLoadedOnce.value = true
   } catch (error) {
     loadFailed.value = true
-    items.value = []
-    pagination.value.itemCount = 0
+    if (!hasLoadedOnce.value) {
+      items.value = []
+      pagination.value.itemCount = 0
+    }
     message.error(error.response?.data?.error || t('shares.messages.loadFailed'))
   } finally {
     loading.value = false
@@ -604,6 +607,23 @@ onMounted(async () => {
   restoreFilters()
   applySearchFromRoute()
   await Promise.all([authStore.isAdmin ? loadOwnerOptions() : Promise.resolve(), loadShares()])
+})
+
+useRefreshOnActivated({
+  isLoaded: () => hasLoadedOnce.value,
+  isLoading: () => loading.value || ownersLoading.value,
+  refresh: () =>
+    Promise.all([
+      authStore.isAdmin ? loadOwnerOptions() : Promise.resolve(),
+      loadShares({ preserveSelection: true }),
+    ]),
+})
+
+onDeactivated(() => {
+  fileShareModalVisible.value = false
+  textShareModalVisible.value = false
+  activeRecord.value = null
+  pendingConfirmAction.value = null
 })
 
 // 已在分享页时再次全局搜索 → query 变化驱动重新加载
