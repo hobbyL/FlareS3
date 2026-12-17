@@ -23,6 +23,7 @@ export default {
       view: 'View',
       edit: 'Edit',
       share: 'Share',
+      shareTo: 'Share with users',
       delete: 'Delete',
       copy: 'Copy',
       qrcode: 'QR code',

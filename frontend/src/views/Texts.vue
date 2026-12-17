@@ -344,6 +344,7 @@ import {
   Share2,
   Table2,
   Trash2,
+  UsersRound,
 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -565,8 +566,8 @@ const columns = computed(() => {
                   ? [
                       {
                         key: 'manage-user-shares',
-                        label: t('userShares.title'),
-                        icon: Share2,
+                        label: t('texts.actions.shareTo'),
+                        icon: UsersRound,
                         disabled,
                         onSelect: () => openUserShare(row),
                       },
@@ -670,8 +671,8 @@ const trashColumns = computed(() => {
               ? [
                   {
                     key: 'manage-user-shares',
-                    label: t('userShares.title'),
-                    icon: Share2,
+                    label: t('texts.actions.shareTo'),
+                    icon: UsersRound,
                     disabled,
                     onSelect: () => openUserShare(row),
                   },

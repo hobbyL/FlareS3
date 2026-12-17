@@ -23,6 +23,7 @@ export default {
       view: '查看',
       edit: '编辑',
       share: '分享',
+      shareTo: '分享至',
       delete: '删除',
       copy: '复制',
       qrcode: '二维码',

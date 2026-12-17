@@ -49,6 +49,26 @@ test("files and texts show incoming shares and provide owner management entry po
   assert.match(textsCards, /emit\('user-share', row\)/);
 });
 
+test("文档更多菜单区分普通分享和账号分享", () => {
+  assert.match(
+    textsView,
+    /key: 'share',\s*label: t\('texts\.actions\.share'\),\s*icon: Share2/,
+  );
+  assert.match(textsView, /key: 'manage-user-shares'/);
+  assert.match(
+    textsView,
+    /label: t\('texts\.actions\.shareTo'\),\s*icon: UsersRound/,
+  );
+  assert.match(
+    readSource("../../../../frontend/src/locales/zh-CN/pages/texts.js"),
+    /shareTo: '分享至'/,
+  );
+  assert.match(
+    readSource("../../../../frontend/src/locales/en-US/pages/texts.js"),
+    /shareTo: 'Share with users'/,
+  );
+});
+
 test("incoming recipients do not get edit, delete, or reshare actions", () => {
   assert.match(
     filesCards,
