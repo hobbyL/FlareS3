@@ -1,6 +1,4 @@
 /* shadcn/ui Font Declarations - Local Geist Fonts & Inter */
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700&display=swap');
-
 /* Inter - Alternative UI Font (Classic shadcn look) */
 @font-face {
   font-family: 'Inter';

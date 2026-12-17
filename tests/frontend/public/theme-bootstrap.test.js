@@ -35,6 +35,7 @@ test("only fingerprinted frontend assets receive long-lived immutable caching", 
 
   assert.equal(
     headers.trim(),
-    "/assets/*\n  Cache-Control: public, max-age=31556952, immutable",
+    "/assets/*\n  Cache-Control: public, max-age=31556952, immutable\n\n" +
+      "/fonts/*\n  Cache-Control: public, max-age=604800, stale-while-revalidate=86400",
   );
 });
