@@ -5,7 +5,6 @@ import { refreshUpstreamTimeoutConfig } from './config/upstreamTimeout'
 import { requestIdMiddleware } from './middleware/requestId'
 import { originGuardMiddleware } from './middleware/originGuard'
 import { rateLimitMiddleware } from './middleware/rateLimit'
-import { bootstrapAdmin } from './middleware/bootstrapAdmin'
 import { authSessionMiddleware } from './middleware/authSession'
 import { withCommonHeaders } from './middleware/securityHeaders'
 import { handleFrontendRequest } from './middleware/assets'
@@ -220,11 +219,11 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
         })
       }
       if (!response) {
-        response = await measure(timings, 'bootstrap', () =>
-          shouldRunBootstrapAdmin(request, pathname)
-            ? bootstrapAdmin(request, env)
-            : Promise.resolve<Response | undefined>(undefined)
-        )
+        response = await measure(timings, 'bootstrap', async () => {
+          if (!shouldRunBootstrapAdmin(request, pathname)) return undefined
+          const { bootstrapAdmin } = await import('./middleware/bootstrapAdmin')
+          return bootstrapAdmin(request, env)
+        })
       }
       if (!response) {
         response = await measure(timings, 'auth', () => authSessionMiddleware(request, env))

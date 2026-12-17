@@ -1,33 +1,6 @@
 import { Router } from 'itty-router'
 import type { Env } from './config/env'
 import { requireAuth, requireAdmin } from './middleware/roleGuard'
-import {
-  login,
-  logout,
-  status as authStatus,
-  changePassword,
-  listSessions,
-  revokeSession,
-  revokeOtherSessions,
-  revokeAllCredentials,
-} from './routes/auth'
-import { listUsers, createUser, updateUser, resetPassword, deleteUser } from './routes/users'
-import { shortlink } from './routes/shortlink'
-import { getStats } from './routes/stats'
-import { listAudit, deleteAudit, batchDeleteAudit } from './routes/audit'
-import { getAdminOverview } from './routes/adminOverview'
-import { listAdminJobRuns } from './routes/adminJobRuns'
-import { listTexts, getText, createText, updateText, deleteText } from './routes/texts'
-import { getTextShare, upsertTextShare, deleteTextShare, viewTextShare } from './routes/textShares'
-import { listShares } from './routes/shares'
-import { createTextOneTimeShare, deleteTextOneTimeShare } from './routes/textOneTimeShares'
-import { globalSearch } from './routes/search'
-import {
-  addUserShares,
-  listUserShares,
-  revokeUserShare,
-  searchShareRecipients,
-} from './routes/userResourceShares'
 
 type RouteHandler = (request: Request, env: Env) => Response | Promise<Response>
 
@@ -78,53 +51,120 @@ export function lazyRoute<TModule>(
 export const router = Router()
 
 // ── Auth ──
-router.post('/api/auth/login', (request, env: Env) => login(request, env))
-router.post('/api/auth/logout', (request, env: Env) => logout(request, env))
+router.post(
+  '/api/auth/login',
+  lazyRoute(
+    () => import('./routes/auth'),
+    (module, request, env) => module.login(request, env)
+  )
+)
+router.post(
+  '/api/auth/logout',
+  lazyRoute(
+    () => import('./routes/auth'),
+    (module, request, env) => module.logout(request, env)
+  )
+)
 router.post(
   '/api/auth/revoke-all',
-  withAuth((request, env: Env) => revokeAllCredentials(request, env))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/auth'),
+      (module, request, env) => module.revokeAllCredentials(request, env)
+    )
+  )
 )
 router.post(
   '/api/auth/change-password',
-  withAuth((request, env: Env) => changePassword(request, env))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/auth'),
+      (module, request, env) => module.changePassword(request, env)
+    )
+  )
 )
 router.get(
   '/api/auth/status',
-  withAuth((request, _env: Env) => authStatus(request))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/authStatus'),
+      (module, request) => module.status(request)
+    )
+  )
 )
 router.get(
   '/api/auth/sessions',
-  withAuth((request, env: Env) => listSessions(request, env))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/auth'),
+      (module, request, env) => module.listSessions(request, env)
+    )
+  )
 )
 router.post(
   '/api/auth/sessions/revoke-others',
-  withAuth((request, env: Env) => revokeOtherSessions(request, env))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/auth'),
+      (module, request, env) => module.revokeOtherSessions(request, env)
+    )
+  )
 )
 router.delete(
   '/api/auth/sessions/:id',
-  withAuth((request, env: Env) => revokeSession(request, env, (request as any).params.id))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/auth'),
+      (module, request, env) => module.revokeSession(request, env, (request as any).params.id)
+    )
+  )
 )
 
 // ── Users ──
 router.get(
   '/api/users',
-  withAdmin((request, env: Env) => listUsers(request, env))
+  withAdmin(
+    lazyRoute(
+      () => import('./routes/users'),
+      (module, request, env) => module.listUsers(request, env)
+    )
+  )
 )
 router.post(
   '/api/users',
-  withAdmin((request, env: Env) => createUser(request, env))
+  withAdmin(
+    lazyRoute(
+      () => import('./routes/users'),
+      (module, request, env) => module.createUser(request, env)
+    )
+  )
 )
 router.patch(
   '/api/users/:id',
-  withAdmin((request, env: Env) => updateUser(request, env, (request as any).params.id))
+  withAdmin(
+    lazyRoute(
+      () => import('./routes/users'),
+      (module, request, env) => module.updateUser(request, env, (request as any).params.id)
+    )
+  )
 )
 router.post(
   '/api/users/:id/reset-password',
-  withAdmin((request, env: Env) => resetPassword(request, env, (request as any).params.id))
+  withAdmin(
+    lazyRoute(
+      () => import('./routes/users'),
+      (module, request, env) => module.resetPassword(request, env, (request as any).params.id)
+    )
+  )
 )
 router.delete(
   '/api/users/:id',
-  withAdmin((request, env: Env) => deleteUser(request, env, (request as any).params.id))
+  withAdmin(
+    lazyRoute(
+      () => import('./routes/users'),
+      (module, request, env) => module.deleteUser(request, env, (request as any).params.id)
+    )
+  )
 )
 
 // ── Setup ──
@@ -659,7 +699,12 @@ router.delete(
 // ── Shares ──
 router.get(
   '/api/shares',
-  withAuth((request, env: Env) => listShares(request, env))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/shares'),
+      (module, request, env) => module.listShares(request, env)
+    )
+  )
 )
 router.get(
   '/api/shares/:shareType/:shareId/accesses',
@@ -680,51 +725,78 @@ router.get(
 // ── Stats ──
 router.get(
   '/api/stats',
-  withAuth((request, env: Env) => getStats(request, env))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/stats'),
+      (module, request, env) => module.getStats(request, env)
+    )
+  )
 )
 
 // ── Search ──
 router.get(
   '/api/search',
-  withAuth((request, env: Env) => globalSearch(request, env))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/search'),
+      (module, request, env) => module.globalSearch(request, env)
+    )
+  )
 )
 
 // ── Account-level resource shares ──
 router.get(
   '/api/share-recipients',
-  withAuth((request, env: Env) => searchShareRecipients(request, env))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/userResourceShares'),
+      (module, request, env) => module.searchShareRecipients(request, env)
+    )
+  )
 )
 router.get(
   '/api/user-shares/:resourceType/:resourceId',
-  withAuth((request, env: Env) =>
-    listUserShares(
-      request,
-      env,
-      (request as any).params.resourceType,
-      (request as any).params.resourceId
+  withAuth(
+    lazyRoute(
+      () => import('./routes/userResourceShares'),
+      (module, request, env) =>
+        module.listUserShares(
+          request,
+          env,
+          (request as any).params.resourceType,
+          (request as any).params.resourceId
+        )
     )
   )
 )
 router.post(
   '/api/user-shares/:resourceType/:resourceId',
-  withAuth((request, env: Env) =>
-    addUserShares(
-      request,
-      env,
-      (request as any).params.resourceType,
-      (request as any).params.resourceId
+  withAuth(
+    lazyRoute(
+      () => import('./routes/userResourceShares'),
+      (module, request, env) =>
+        module.addUserShares(
+          request,
+          env,
+          (request as any).params.resourceType,
+          (request as any).params.resourceId
+        )
     )
   )
 )
 router.delete(
   '/api/user-shares/:resourceType/:resourceId/:recipientId',
-  withAuth((request, env: Env) =>
-    revokeUserShare(
-      request,
-      env,
-      (request as any).params.resourceType,
-      (request as any).params.resourceId,
-      (request as any).params.recipientId
+  withAuth(
+    lazyRoute(
+      () => import('./routes/userResourceShares'),
+      (module, request, env) =>
+        module.revokeUserShare(
+          request,
+          env,
+          (request as any).params.resourceType,
+          (request as any).params.resourceId,
+          (request as any).params.recipientId
+        )
     )
   )
 )
@@ -761,11 +833,21 @@ router.delete(
 // ── Admin ──
 router.get(
   '/api/admin/overview',
-  withAdmin((request, env: Env) => getAdminOverview(request, env))
+  withAdmin(
+    lazyRoute(
+      () => import('./routes/adminOverview'),
+      (module, request, env) => module.getAdminOverview(request, env)
+    )
+  )
 )
 router.get(
   '/api/admin/job-runs',
-  withAdmin((request, env: Env) => listAdminJobRuns(request, env))
+  withAdmin(
+    lazyRoute(
+      () => import('./routes/adminJobRuns'),
+      (module, request, env) => module.listAdminJobRuns(request, env)
+    )
+  )
 )
 router.post(
   '/api/admin/jobs/:name/run',
@@ -780,25 +862,50 @@ router.post(
 // ── Audit ──
 router.get(
   '/api/audit',
-  withAdmin((request, env: Env) => listAudit(request, env))
+  withAdmin(
+    lazyRoute(
+      () => import('./routes/audit'),
+      (module, request, env) => module.listAudit(request, env)
+    )
+  )
 )
 router.delete(
   '/api/audit/:id',
-  withAdmin((request, env: Env) => deleteAudit(request, env, (request as any).params.id))
+  withAdmin(
+    lazyRoute(
+      () => import('./routes/audit'),
+      (module, request, env) => module.deleteAudit(request, env, (request as any).params.id)
+    )
+  )
 )
 router.post(
   '/api/audit/batch-delete',
-  withAdmin((request, env: Env) => batchDeleteAudit(request, env))
+  withAdmin(
+    lazyRoute(
+      () => import('./routes/audit'),
+      (module, request, env) => module.batchDeleteAudit(request, env)
+    )
+  )
 )
 
 // ── Texts ──
 router.get(
   '/api/texts',
-  withAuth((request, env: Env) => listTexts(request, env))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/texts'),
+      (module, request, env) => module.listTexts(request, env)
+    )
+  )
 )
 router.post(
   '/api/texts',
-  withAuth((request, env: Env) => createText(request, env))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/texts'),
+      (module, request, env) => module.createText(request, env)
+    )
+  )
 )
 router.get(
   '/api/texts/trash',
@@ -820,15 +927,30 @@ router.delete(
 )
 router.get(
   '/api/texts/:id',
-  withAuth((request, env: Env) => getText(request, env, (request as any).params.id))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/texts'),
+      (module, request, env) => module.getText(request, env, (request as any).params.id)
+    )
+  )
 )
 router.patch(
   '/api/texts/:id',
-  withAuth((request, env: Env) => updateText(request, env, (request as any).params.id))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/texts'),
+      (module, request, env) => module.updateText(request, env, (request as any).params.id)
+    )
+  )
 )
 router.delete(
   '/api/texts/:id',
-  withAuth((request, env: Env) => deleteText(request, env, (request as any).params.id))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/texts'),
+      (module, request, env) => module.deleteText(request, env, (request as any).params.id)
+    )
+  )
 )
 router.post(
   '/api/texts/:id/restore',
@@ -853,37 +975,82 @@ router.delete(
 // ── Text shares ──
 router.get(
   '/api/texts/:id/share',
-  withAuth((request, env: Env) => getTextShare(request, env, (request as any).params.id))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/textShares'),
+      (module, request, env) => module.getTextShare(request, env, (request as any).params.id)
+    )
+  )
 )
 router.post(
   '/api/texts/:id/share',
-  withAuth((request, env: Env) => upsertTextShare(request, env, (request as any).params.id))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/textShares'),
+      (module, request, env) => module.upsertTextShare(request, env, (request as any).params.id)
+    )
+  )
 )
 router.delete(
   '/api/texts/:id/share',
-  withAuth((request, env: Env) => deleteTextShare(request, env, (request as any).params.id))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/textShares'),
+      (module, request, env) => module.deleteTextShare(request, env, (request as any).params.id)
+    )
+  )
 )
 
 // ── Text one-time shares ──
 router.post(
   '/api/texts/:id/one-time-share',
-  withAuth((request, env: Env) => createTextOneTimeShare(request, env, (request as any).params.id))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/textOneTimeShares'),
+      (module, request, env) =>
+        module.createTextOneTimeShare(request, env, (request as any).params.id)
+    )
+  )
 )
 router.delete(
   '/api/texts/:id/one-time-share',
-  withAuth((request, env: Env) => deleteTextOneTimeShare(request, env, (request as any).params.id))
+  withAuth(
+    lazyRoute(
+      () => import('./routes/textOneTimeShares'),
+      (module, request, env) =>
+        module.deleteTextOneTimeShare(request, env, (request as any).params.id)
+    )
+  )
 )
 
 // ── Public share pages ──
-router.get('/s/:code', (request, env: Env) => shortlink(request, env, (request as any).params.code))
-router.post('/s/:code', (request, env: Env) =>
-  shortlink(request, env, (request as any).params.code)
+router.get(
+  '/s/:code',
+  lazyRoute(
+    () => import('./routes/shortlink'),
+    (module, request, env) => module.shortlink(request, env, (request as any).params.code)
+  )
 )
-router.get('/t/:code', (request, env: Env) =>
-  viewTextShare(request, env, (request as any).params.code)
+router.post(
+  '/s/:code',
+  lazyRoute(
+    () => import('./routes/shortlink'),
+    (module, request, env) => module.shortlink(request, env, (request as any).params.code)
+  )
 )
-router.post('/t/:code', (request, env: Env) =>
-  viewTextShare(request, env, (request as any).params.code)
+router.get(
+  '/t/:code',
+  lazyRoute(
+    () => import('./routes/textShares'),
+    (module, request, env) => module.viewTextShare(request, env, (request as any).params.code)
+  )
+)
+router.post(
+  '/t/:code',
+  lazyRoute(
+    () => import('./routes/textShares'),
+    (module, request, env) => module.viewTextShare(request, env, (request as any).params.code)
+  )
 )
 router.get(
   '/f/:code',

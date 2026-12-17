@@ -7,8 +7,6 @@ import {
   getUser,
   patForbiddenResponse,
 } from './utils'
-import bcrypt from 'bcryptjs'
-import { hashPassword, verifyPassword, isPasswordWithinByteLimit } from '../services/password'
 import {
   recordFailedAttempt,
   recordFailedAttemptForUsername,
@@ -136,7 +134,8 @@ export async function login(request: Request, env: Env): Promise<Response> {
     if (!user) {
       // 用户不存在时执行等价成本的哈希校验，拉平与密码错误路径的计时差，
       // 防止通过响应时间枚举有效用户名；DUMMY_HASH 为硬编码常量，不含真实凭证。
-      bcrypt.compareSync(body.password, DUMMY_BCRYPT_HASH)
+      const { verifyPassword } = await import('../services/password')
+      verifyPassword(body.password, DUMMY_BCRYPT_HASH)
       await trackLoginFailure(undefined, 'USER_NOT_FOUND')
       return authFailedResponse
     }
@@ -146,6 +145,7 @@ export async function login(request: Request, env: Env): Promise<Response> {
       return authFailedResponse
     }
 
+    const { verifyPassword } = await import('../services/password')
     if (!verifyPassword(body.password, String(user.password_hash))) {
       await trackLoginFailure(String(user.id), 'PASSWORD_INCORRECT')
       return authFailedResponse
@@ -306,6 +306,8 @@ export async function changePassword(request: Request, env: Env): Promise<Respon
     const patBlocked = patForbiddenResponse(request)
     if (patBlocked) return patBlocked
 
+    const { hashPassword, isPasswordWithinByteLimit, verifyPassword } =
+      await import('../services/password')
     const body = await parseJson<{ current_password: string; new_password: string }>(request)
     const currentPassword = String(body.current_password || '')
     const newPassword = String(body.new_password || '')
@@ -363,48 +365,6 @@ export async function changePassword(request: Request, env: Env): Promise<Respon
     logError('auth.changePassword.failed', error)
     return jsonResponse({ error: '修改密码失败' }, 500)
   }
-}
-
-/**
- * 获取当前用户认证状态
- *
- * @route GET /api/auth/status
- * @param request - HTTP 请求对象（需要认证）
- * @returns JSON 响应，包含认证状态和用户信息
- *
- * @example
- * // 已认证响应 (200)
- * {
- *   "authenticated": true,
- *   "user": {
- *     "id": "uuid",
- *     "username": "admin",
- *     "role": "admin",
- *     "status": "active"
- *   }
- * }
- *
- * // 未认证响应 (401)
- * {
- *   "authenticated": false
- * }
- */
-export async function status(request: Request): Promise<Response> {
-  const req = request as Request & {
-    user?: { id: string; username: string; role: string; status: string }
-  }
-  if (!req.user) {
-    return jsonResponse({ authenticated: false }, 401)
-  }
-  return jsonResponse({
-    authenticated: true,
-    user: {
-      id: req.user.id,
-      username: req.user.username,
-      role: req.user.role,
-      status: req.user.status,
-    },
-  })
 }
 
 // ── 会话管理 ──

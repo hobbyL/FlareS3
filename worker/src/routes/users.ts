@@ -8,7 +8,6 @@ import {
   requestBodyPolicyErrorResponse,
   patForbiddenResponse,
 } from './utils'
-import { hashPassword, isPasswordWithinByteLimit } from '../services/password'
 import { logAudit, prepareAuditLogInsert } from '../services/audit'
 import { prepareEnqueueFileDeletionIfNeeded } from '../services/deleteQueue'
 import { getClientIp } from '../middleware/rateLimit'
@@ -232,6 +231,7 @@ export async function createUser(request: Request, env: Env): Promise<Response> 
     if (String(body.password).length < 8) {
       return jsonResponse({ error: '密码长度至少为 8 位' }, 400)
     }
+    const { hashPassword, isPasswordWithinByteLimit } = await import('../services/password')
     if (!isPasswordWithinByteLimit(body.password))
       return jsonResponse({ error: '密码必须为字符串且 UTF-8 长度不能超过 72 字节' }, 400)
     const existing = await withD1Retry(env.DB)
@@ -461,6 +461,7 @@ export async function resetPassword(request: Request, env: Env, userId: string):
     if (String(body.password).length < 8) {
       return jsonResponse({ error: '密码长度至少为 8 位' }, 400)
     }
+    const { hashPassword, isPasswordWithinByteLimit } = await import('../services/password')
     if (!isPasswordWithinByteLimit(body.password))
       return jsonResponse({ error: '密码必须为字符串且 UTF-8 长度不能超过 72 字节' }, 400)
     // 对齐 updateUser 的 404 语义：目标不存在时明确报错，而非静默成功

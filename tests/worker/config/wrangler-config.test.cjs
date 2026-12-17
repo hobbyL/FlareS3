@@ -7,7 +7,7 @@ const MIN_COMPATIBILITY_DATE = "2026-06-11";
 const REPO_ROOT = path.join(process.cwd(), "..");
 
 for (const filename of ["wrangler.toml", "wrangler.full.toml"]) {
-  test(`${filename} uses compatibility_flags nodejs_compat instead of deprecated node_compat`, () => {
+  test(`${filename} enables required Worker compatibility flags`, () => {
     const content = fs.readFileSync(path.join(process.cwd(), filename), "utf8");
     const compatibilityDate = content.match(
       /compatibility_date\s*=\s*"([^"]+)"/,
@@ -21,10 +21,15 @@ for (const filename of ["wrangler.toml", "wrangler.full.toml"]) {
       compatibilityDate >= MIN_COMPATIBILITY_DATE,
       `expected compatibility_date >= ${MIN_COMPATIBILITY_DATE}, got ${compatibilityDate}`,
     );
-    assert.match(
-      content,
-      /^\s*compatibility_flags\s*=\s*\[\s*"nodejs_compat"\s*\]/m,
+    const compatibilityFlags = content.match(
+      /^\s*compatibility_flags\s*=\s*\[([^\]]*)\]/m,
+    )?.[1];
+    assert.ok(
+      compatibilityFlags,
+      "expected compatibility_flags to be configured",
     );
+    assert.match(compatibilityFlags, /"nodejs_compat"/);
+    assert.match(compatibilityFlags, /"new_module_registry"/);
     assert.doesNotMatch(content, /^\s*node_compat\s*=\s*true\s*$/m);
   });
 
