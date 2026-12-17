@@ -167,13 +167,16 @@ test("分享页链接列与操作列保持单行按钮布局", () => {
   );
   assert.match(
     sharesSource,
-    /:deep\(\.share-link-buttons\),[\s\S]*:deep\(\.action-buttons\)\s*\{[^}]*flex-wrap:\s*nowrap;/,
+    /:deep\(\.share-link-buttons\)\s*\{[^}]*flex-wrap:\s*nowrap;/,
     "Shares 链接列按钮区应禁止换行",
   );
+  const rowActionsSource = readSource(
+    "../../../frontend/src/components/ui/table/RowActionsMenu.vue",
+  );
   assert.match(
-    sharesSource,
-    /:deep\(\.share-link-buttons\),[\s\S]*:deep\(\.action-buttons\)\s*\{[^}]*flex-wrap:\s*nowrap;/,
-    "Shares 操作列按钮区应禁止换行",
+    rowActionsSource,
+    /\.row-actions\s*\{[^}]*display:\s*flex;[^}]*width:\s*max-content;[^}]*min-width:\s*max-content;[^}]*white-space:\s*nowrap;/,
+    "Shares 操作列的紧凑按钮组应保持单行布局",
   );
   assert.match(
     sharesSource,

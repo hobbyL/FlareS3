@@ -75,17 +75,12 @@ const emit = defineEmits(['update:page', 'update:page-size'])
 
 :deep(.files-table th.cell-fixed-right),
 :deep(.files-table td.cell-fixed-right) {
-  width: max-content;
-  min-width: max-content;
+  width: var(--nb-row-actions-column-width, 110px);
+  min-width: var(--nb-row-actions-column-width, 110px);
 }
 
-:deep(.action-buttons) {
-  display: flex;
+:deep(.files-table .row-actions) {
   width: max-content;
   min-width: max-content;
-  gap: 8px;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: nowrap;
 }
 </style>

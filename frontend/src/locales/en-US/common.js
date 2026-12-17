@@ -23,6 +23,7 @@ export default {
     backHome: 'Back to home',
     submit: 'Submit',
     details: 'Details',
+    moreActions: 'More actions',
     copied: 'Copied to clipboard',
     pleaseSelect: 'Please select',
     expand: 'Expand',

@@ -19,6 +19,7 @@ import {
   getShareActionKey,
   getShareConfirmMeta,
   getSharePasswordText,
+  hasAccessLogConfig,
   hasActiveShareFilters,
   hasEditableConfig,
   isExpiredShareGovernanceActive,
@@ -593,6 +594,22 @@ test("share action helpers build stable loading keys", () => {
   );
   assert.equal(
     isShareActionLoading("regenerate:file:file-1", "disable", record),
+    false,
+  );
+});
+
+test("只有具备资源 ID 的文件、文档和目录分享可查看访问记录", () => {
+  for (const type of ["file", "text", "folder"]) {
+    assert.equal(hasAccessLogConfig({ type, resource_id: "resource-1" }), true);
+  }
+
+  assert.equal(
+    hasAccessLogConfig({ type: "text_one_time", resource_id: "resource-1" }),
+    false,
+  );
+  assert.equal(hasAccessLogConfig({ type: "file" }), false);
+  assert.equal(
+    hasAccessLogConfig({ type: "unknown", resource_id: "resource-1" }),
     false,
   );
 });

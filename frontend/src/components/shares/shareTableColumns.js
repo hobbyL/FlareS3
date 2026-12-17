@@ -4,6 +4,8 @@ import Button from '../ui/button/Button.vue'
 import Tag from '../ui/tag/Tag.vue'
 import Tooltip from '../ui/tooltip/Tooltip.vue'
 import TableCellText from '../ui/table/TableCellText.vue'
+import RowActionsMenu from '../ui/table/RowActionsMenu.vue'
+import { getRowActionsColumnWidth } from '../../utils/actionColumnWidths.js'
 import {
   canOpenShare,
   formatShareVisits,
@@ -19,8 +21,6 @@ import {
 
 export function buildSharesTableColumns({
   t,
-  locale = 'zh-CN',
-  uiTheme = '',
   isAdmin = false,
   loading = false,
   batchDisableSubmitting = false,
@@ -156,7 +156,7 @@ export function buildSharesTableColumns({
     {
       title: translate('shares.columns.status'),
       key: 'status',
-      width: 110,
+      width: getRowActionsColumnWidth(),
       align: 'center',
       ellipsis: false,
       render: (row) =>
@@ -199,86 +199,59 @@ export function buildSharesTableColumns({
     {
       title: translate('shares.columns.actions'),
       key: 'actions',
-      width:
-        locale === 'zh-CN' ? (uiTheme === 'shadcn' ? 320 : 360) : uiTheme === 'shadcn' ? 360 : 430,
+      width: 110,
       align: 'center',
       ellipsis: false,
       fixed: 'right',
       render: (row) => {
-        const buttons = []
+        const primaryActions = []
+        const actions = []
 
         if (hasEditableConfig(row)) {
-          buttons.push(
-            h(
-              Button,
-              {
-                size: 'small',
-                type: 'default',
-                disabled: loading || batchDisableSubmitting,
-                onClick: () => onEditShare(row),
-              },
-              () => [
-                h(Pencil, { size: 16, style: 'margin-right: 4px' }),
-                translate('shares.actions.edit'),
-              ]
-            )
-          )
+          primaryActions.push({
+            key: 'edit',
+            label: translate('shares.actions.edit'),
+            icon: Pencil,
+            onSelect: () => onEditShare(row),
+          })
         } else if (normalizeShareText(row?.type) === 'text_one_time') {
           // 仅一次性分享支持重置；folder 分享创建后短码固定，不走重置
-          buttons.push(
-            h(
-              Button,
-              {
-                size: 'small',
-                type: 'default',
-                loading: isActionLoading('regenerate', row),
-                disabled: loading || batchDisableSubmitting || isActionLoading('disable', row),
-                onClick: () => onConfirmAction('regenerate', row),
-              },
-              () => [
-                h(RefreshCw, { size: 16, style: 'margin-right: 4px' }),
-                translate('shares.actions.regenerate'),
-              ]
-            )
-          )
+          primaryActions.push({
+            key: 'regenerate',
+            label: translate('shares.actions.regenerate'),
+            icon: RefreshCw,
+            loading: isActionLoading('regenerate', row),
+            disabled: isActionLoading('disable', row),
+            onSelect: () => onConfirmAction('regenerate', row),
+          })
         }
 
-        if (hasAccessLogConfig(row)) {
-          buttons.push(
-            h(
-              Button,
-              {
-                size: 'small',
-                type: 'default',
-                disabled: loading || batchDisableSubmitting,
-                onClick: () => onOpenAccessLog(row),
-              },
-              () => [
-                h(History, { size: 16, style: 'margin-right: 4px' }),
-                translate('shares.actions.accessLog'),
-              ]
-            )
-          )
+        const accessLogAction = {
+          key: 'access-log',
+          label: translate('shares.actions.accessLog'),
+          icon: History,
+          disabled: !hasAccessLogConfig(row),
+          onSelect: () => onOpenAccessLog(row),
         }
+        actions.push(accessLogAction)
 
-        buttons.push(
-          h(
-            Button,
-            {
-              size: 'small',
-              type: 'danger',
-              loading: isActionLoading('disable', row),
-              disabled: loading || batchDisableSubmitting || isActionLoading('regenerate', row),
-              onClick: () => onConfirmAction('disable', row),
-            },
-            () => [
-              h(Trash2, { size: 16, style: 'margin-right: 4px' }),
-              translate('shares.actions.disable'),
-            ]
-          )
-        )
+        actions.push({
+          key: 'disable',
+          label: translate('shares.actions.disable'),
+          icon: Trash2,
+          type: 'danger',
+          loading: isActionLoading('disable', row),
+          disabled: isActionLoading('regenerate', row),
+          onSelect: () => onConfirmAction('disable', row),
+        })
 
-        return h('div', { class: 'action-buttons' }, buttons)
+        return h(RowActionsMenu, {
+          groupLabel: translate('shares.columns.actions'),
+          moreLabel: translate('common.moreActions'),
+          disabled: loading || batchDisableSubmitting,
+          primaryActions,
+          actions,
+        })
       },
     },
   ]

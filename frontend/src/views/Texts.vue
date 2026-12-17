@@ -361,6 +361,7 @@ import Select from '../components/ui/select/Select.vue'
 import Tag from '../components/ui/tag/Tag.vue'
 import Tooltip from '../components/ui/tooltip/Tooltip.vue'
 import TableCellText from '../components/ui/table/TableCellText.vue'
+import RowActionsMenu from '../components/ui/table/RowActionsMenu.vue'
 import { useMessage } from '../composables/useMessage'
 import { useResponsiveViewMode } from '../composables/useResponsiveViewMode.js'
 import { isLikelyMarkdown } from '../utils/markdown.js'
@@ -531,77 +532,64 @@ const columns = computed(() => {
         const isShared = Boolean(row?.shared_by)
         const isOwner = String(row?.owner_id || '') === String(authStore.user?.id || '')
 
-        return h('div', { class: 'action-buttons' }, [
-          h(
-            Button,
-            { size: 'small', type: 'default', disabled, onClick: () => openView(row) },
-            () => [h(Eye, { size: 16, style: 'margin-right: 4px' }), t('texts.actions.view')]
-          ),
-          ...(!isShared
+        return h(RowActionsMenu, {
+          groupLabel: t('texts.columns.actions'),
+          moreLabel: t('common.moreActions'),
+          primaryActions: [
+            {
+              key: 'view',
+              label: t('texts.actions.view'),
+              icon: Eye,
+              disabled,
+              onSelect: () => openView(row),
+            },
+          ],
+          actions: !isShared
             ? [
-                h(
-                  Button,
-                  { size: 'small', type: 'default', disabled, onClick: () => openEdit(row) },
-                  () => [
-                    h(Pencil, { size: 16, style: 'margin-right: 4px' }),
-                    t('texts.actions.edit'),
-                  ]
-                ),
-                h(
-                  Button,
-                  { size: 'small', type: 'default', disabled, onClick: () => openShare(row) },
-                  () => [
-                    h(Share2, { size: 16, style: 'margin-right: 4px' }),
-                    t('texts.actions.share'),
-                  ]
-                ),
+                {
+                  key: 'edit',
+                  label: t('texts.actions.edit'),
+                  icon: Pencil,
+                  disabled,
+                  onSelect: () => openEdit(row),
+                },
+                {
+                  key: 'share',
+                  label: t('texts.actions.share'),
+                  icon: Share2,
+                  disabled,
+                  onSelect: () => openShare(row),
+                },
                 ...(isOwner
                   ? [
-                      h(
-                        Button,
-                        {
-                          size: 'small',
-                          type: 'default',
-                          disabled,
-                          onClick: () => openUserShare(row),
-                        },
-                        () => [
-                          h(Share2, { size: 16, style: 'margin-right: 4px' }),
-                          t('userShares.title'),
-                        ]
-                      ),
+                      {
+                        key: 'manage-user-shares',
+                        label: t('userShares.title'),
+                        icon: Share2,
+                        disabled,
+                        onSelect: () => openUserShare(row),
+                      },
                     ]
                   : []),
-                h(
-                  Button,
-                  {
-                    size: 'small',
-                    type: 'default',
-                    disabled: loading.value || deleting.value || !id,
-                    onClick: () => openAccessLog(row),
-                  },
-                  () => [
-                    h(History, { size: 16, style: 'margin-right: 4px' }),
-                    t('texts.actions.accessLog'),
-                  ]
-                ),
-                h(
-                  Button,
-                  {
-                    size: 'small',
-                    type: 'danger',
-                    disabled: disabled || isDeleting,
-                    loading: isDeleting,
-                    onClick: () => handleDelete(row),
-                  },
-                  () => [
-                    h(Trash2, { size: 16, style: 'margin-right: 4px' }),
-                    t('texts.actions.delete'),
-                  ]
-                ),
+                {
+                  key: 'access-log',
+                  label: t('texts.actions.accessLog'),
+                  icon: History,
+                  disabled: loading.value || deleting.value || !id,
+                  onSelect: () => openAccessLog(row),
+                },
+                {
+                  key: 'delete',
+                  label: t('texts.actions.delete'),
+                  icon: Trash2,
+                  type: 'danger',
+                  disabled: disabled || isDeleting,
+                  loading: isDeleting,
+                  onSelect: () => handleDelete(row),
+                },
               ]
-            : []),
-        ])
+            : [],
+        })
       },
     },
   ]
@@ -663,50 +651,42 @@ const trashColumns = computed(() => {
         const disabled = loading.value || trashActionPending.value || clearingTrash.value || !id
         const isOwner = String(row?.owner_id || '') === String(authStore.user?.id || '')
 
-        return h('div', { class: 'action-buttons' }, [
-          ...(isOwner
-            ? [
-                h(
-                  Button,
-                  {
-                    size: 'small',
-                    type: 'default',
-                    disabled,
-                    onClick: () => openUserShare(row),
-                  },
-                  () => [h(Share2, { size: 16, style: 'margin-right: 4px' }), t('userShares.title')]
-                ),
-              ]
-            : []),
-          h(
-            Button,
+        return h(RowActionsMenu, {
+          groupLabel: t('texts.columns.actions'),
+          moreLabel: t('common.moreActions'),
+          primaryActions: [
             {
-              size: 'small',
-              type: 'default',
+              key: 'restore',
+              label: t('texts.actions.restore'),
+              icon: ArchiveRestore,
               disabled,
               loading: restoringId.value === id,
-              onClick: () => handleRestore(row),
+              onSelect: () => handleRestore(row),
             },
-            () => [
-              h(ArchiveRestore, { size: 16, style: 'margin-right: 4px' }),
-              t('texts.actions.restore'),
-            ]
-          ),
-          h(
-            Button,
+          ],
+          actions: [
+            ...(isOwner
+              ? [
+                  {
+                    key: 'manage-user-shares',
+                    label: t('userShares.title'),
+                    icon: Share2,
+                    disabled,
+                    onSelect: () => openUserShare(row),
+                  },
+                ]
+              : []),
             {
-              size: 'small',
+              key: 'delete-permanent',
+              label: t('texts.actions.deletePermanent'),
+              icon: Trash2,
               type: 'danger',
               disabled,
               loading: permaDeletingId.value === id,
-              onClick: () => handlePermanent(row),
+              onSelect: () => handlePermanent(row),
             },
-            () => [
-              h(Trash2, { size: 16, style: 'margin-right: 4px' }),
-              t('texts.actions.deletePermanent'),
-            ]
-          ),
-        ])
+          ],
+        })
       },
     },
   ]

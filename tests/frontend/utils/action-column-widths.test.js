@@ -3,15 +3,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   getFileActionColumnWidth,
+  getRowActionsColumnWidth,
   getTextActionColumnWidth,
 } from "../../../frontend/src/utils/actionColumnWidths.js";
 
 test("文件和文档操作列使用内容宽度适配主题与语言", () => {
-  assert.equal(getFileActionColumnWidth(), "max-content");
-  assert.equal(getTextActionColumnWidth(), "max-content");
+  const width = "var(--nb-row-actions-column-width, 110px)";
+  assert.equal(getRowActionsColumnWidth(), width);
+  assert.equal(getFileActionColumnWidth(), width);
+  assert.equal(getTextActionColumnWidth(), width);
 });
 
-test("表格支持内在列宽并让操作按钮保持单行", () => {
+test("文件和文档表格保留内容驱动的紧凑操作列", () => {
   for (const componentPath of [
     "../../../frontend/src/components/files/FilesTableView.vue",
     "../../../frontend/src/components/texts/TextsTableView.vue",
@@ -25,8 +28,9 @@ test("表格支持内在列宽并让操作按钮保持单行", () => {
     assert.match(source, /min-width:\s*100%;/);
     assert.match(
       source,
-      /:deep\(\.action-buttons\)\s*\{[^}]*flex-wrap:\s*nowrap;/,
+      /width:\s*var\(--nb-row-actions-column-width, 110px\);/,
     );
+    assert.match(source, /:deep\([^)]*\.row-actions\)/);
   }
 
   for (const tablePath of [
@@ -35,5 +39,6 @@ test("表格支持内在列宽并让操作按钮保持单行", () => {
   ]) {
     const source = readFileSync(new URL(tablePath, import.meta.url), "utf8");
     assert.match(source, /typeof col\.width === 'number'/);
+    assert.match(source, /col\.width \?\? 'auto'/);
   }
 });

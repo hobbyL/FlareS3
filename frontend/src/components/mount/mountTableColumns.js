@@ -9,9 +9,10 @@ import {
   Share2,
   Trash2,
 } from 'lucide-vue-next'
-import Button from '../ui/button/Button.vue'
 import Tooltip from '../ui/tooltip/Tooltip.vue'
 import TableCellText from '../ui/table/TableCellText.vue'
+import RowActionsMenu from '../ui/table/RowActionsMenu.vue'
+import { getRowActionsColumnWidth } from '../../utils/actionColumnWidths.js'
 import {
   formatMountBytes,
   formatMountDateTime,
@@ -87,7 +88,7 @@ export function buildMountTableColumns({
     {
       title: translate('mount.table.actions'),
       key: 'actions',
-      width: locale === 'zh-CN' ? 600 : 680,
+      width: getRowActionsColumnWidth(),
       align: 'center',
       ellipsis: false,
       render: (row) => {
@@ -95,144 +96,93 @@ export function buildMountTableColumns({
         const isDeleting = deleting && deletingKey === row.key
 
         if (isFolder) {
-          return h('div', { class: 'action-buttons' }, [
-            h(
-              Button,
+          return h(RowActionsMenu, {
+            groupLabel: translate('mount.table.actions'),
+            moreLabel: translate('common.moreActions'),
+            disabled: loading || deleting,
+            primaryActions: [
               {
-                size: 'small',
-                type: 'default',
-                disabled: loading || deleting,
-                onClick: () => onOpenFolder(row.key),
+                key: 'open-folder',
+                label: translate('mount.actions.open'),
+                icon: FolderOpen,
+                onSelect: () => onOpenFolder(row.key),
               },
-              () => [
-                h(FolderOpen, { size: 16, style: 'margin-right: 4px' }),
-                translate('mount.actions.open'),
-              ]
-            ),
-            h(
-              Button,
+            ],
+            actions: [
               {
-                size: 'small',
-                type: 'default',
-                disabled: loading || deleting,
-                onClick: () => onShareFolder(row.key),
+                key: 'share-folder',
+                label: translate('mount.shareFolder.actionShare'),
+                icon: Share2,
+                onSelect: () => onShareFolder(row.key),
               },
-              () => [
-                h(Share2, { size: 16, style: 'margin-right: 4px' }),
-                translate('mount.shareFolder.actionShare'),
-              ]
-            ),
-            h(
-              Button,
               {
-                size: 'small',
+                key: 'delete',
+                label: translate('mount.actions.delete'),
+                icon: Trash2,
                 type: 'danger',
-                disabled: loading || deleting,
                 loading: isDeleting,
-                onClick: () => onDeleteObject(row.key),
+                onSelect: () => onDeleteObject(row.key),
               },
-              () => [
-                h(Trash2, { size: 16, style: 'margin-right: 4px' }),
-                translate('mount.actions.delete'),
-              ]
-            ),
-          ])
+            ],
+          })
         }
 
         const canPreview = isMountedObjectPreviewSupported(row.key)
-
-        const actionButtons = [
-          h(
-            Button,
-            {
-              size: 'small',
-              type: 'default',
-              disabled: loading || deleting || !canPreview,
-              onClick: () => onOpenPreview(row.key),
-            },
-            () => [
-              h(Eye, { size: 16, style: 'margin-right: 4px' }),
-              translate('mount.actions.preview'),
-            ]
-          ),
-          h(
-            Button,
-            {
-              size: 'small',
-              type: 'primary',
-              disabled: loading || deleting,
-              onClick: () => onDownloadObject(row.key),
-            },
-            () => [
-              h(Download, { size: 16, style: 'margin-right: 4px' }),
-              translate('mount.actions.download'),
-            ]
-          ),
-          h(
-            Button,
-            {
-              size: 'small',
-              type: 'default',
-              disabled: loading || deleting,
-              onClick: () => onRenameObject(row.key),
-            },
-            () => [
-              h(Pencil, { size: 16, style: 'margin-right: 4px' }),
-              translate('mount.move.actionRename'),
-            ]
-          ),
-          h(
-            Button,
-            {
-              size: 'small',
-              type: 'default',
-              disabled: loading || deleting,
-              onClick: () => onMoveObject(row.key),
-            },
-            () => [
-              h(FolderInput, { size: 16, style: 'margin-right: 4px' }),
-              translate('mount.move.actionMove'),
-            ]
-          ),
+        const actions = [
+          {
+            key: 'download',
+            label: translate('mount.actions.download'),
+            icon: Download,
+            onSelect: () => onDownloadObject(row.key),
+          },
+          {
+            key: 'rename',
+            label: translate('mount.move.actionRename'),
+            icon: Pencil,
+            onSelect: () => onRenameObject(row.key),
+          },
+          {
+            key: 'move',
+            label: translate('mount.move.actionMove'),
+            icon: FolderInput,
+            onSelect: () => onMoveObject(row.key),
+          },
         ]
 
-        // 跨存储复制入口：仅多存储配置环境（onCrossCopyObject 由父层按 configs.length>1 注入）
+        // 跨存储复制入口：仅多存储配置环境注入（单配置隐藏入口）。
         if (typeof onCrossCopyObject === 'function') {
-          actionButtons.push(
-            h(
-              Button,
-              {
-                size: 'small',
-                type: 'default',
-                disabled: loading || deleting,
-                onClick: () => onCrossCopyObject(row.key),
-              },
-              () => [
-                h(Copy, { size: 16, style: 'margin-right: 4px' }),
-                translate('mount.crossCopy.action'),
-              ]
-            )
-          )
+          actions.push({
+            key: 'cross-copy',
+            label: translate('mount.crossCopy.action'),
+            icon: Copy,
+            onSelect: () => onCrossCopyObject(row.key),
+          })
         }
 
-        actionButtons.push(
-          h(
-            Button,
-            {
-              size: 'small',
-              type: 'danger',
-              disabled: loading || deleting,
-              loading: isDeleting,
-              onClick: () => onDeleteObject(row.key),
-            },
-            () => [
-              h(Trash2, { size: 16, style: 'margin-right: 4px' }),
-              translate('mount.actions.delete'),
-            ]
-          )
-        )
+        actions.push({
+          key: 'delete',
+          label: translate('mount.actions.delete'),
+          icon: Trash2,
+          type: 'danger',
+          loading: isDeleting,
+          onSelect: () => onDeleteObject(row.key),
+        })
 
-        return h('div', { class: 'action-buttons' }, actionButtons)
+        return h(RowActionsMenu, {
+          groupLabel: translate('mount.table.actions'),
+          moreLabel: translate('common.moreActions'),
+          disabled: loading || deleting,
+          primaryActions: [
+            {
+              key: 'preview',
+              label: translate('mount.actions.preview'),
+              icon: Eye,
+              disabled: !canPreview,
+              onSelect: () => onOpenPreview(row.key),
+            },
+          ],
+          actions,
+        })
       },
     },
   ]

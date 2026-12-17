@@ -48,8 +48,8 @@ test("SharesListPanel forwards table, card, and pagination events to Shares.vue"
 test("SharesListPanel owns share table layout styles after extraction", () => {
   assert.match(
     source,
-    /:deep\(\.shares-table \.brutal-table\)[\s\S]*table-layout:\s*fixed/,
-    "desktop share table fixed layout should stay with the list panel",
+    /:deep\(\.shares-table \.brutal-table\)[\s\S]*width:\s*max-content;[\s\S]*min-width:\s*100%;[\s\S]*table-layout:\s*auto/,
+    "desktop share table should size to its content while filling the available width",
   );
   assert.match(
     source,

@@ -1,13 +1,13 @@
-// The table uses the rendered button content to determine the column width.
-// Keeping this as an intrinsic CSS value lets fonts, themes, locales, and
-// conditional actions contribute their real width instead of relying on a
-// pixel estimate.
-const ACTION_COLUMN_WIDTH = 'max-content'
+const ACTION_COLUMN_WIDTH = 'var(--nb-row-actions-column-width, 110px)'
 
-export function getFileActionColumnWidth() {
+export function getRowActionsColumnWidth() {
   return ACTION_COLUMN_WIDTH
 }
 
+export function getFileActionColumnWidth() {
+  return getRowActionsColumnWidth()
+}
+
 export function getTextActionColumnWidth() {
-  return ACTION_COLUMN_WIDTH
+  return getRowActionsColumnWidth()
 }

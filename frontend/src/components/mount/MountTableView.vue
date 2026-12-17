@@ -24,7 +24,9 @@ defineProps({
 <style scoped>
 :deep(.mount-table .brutal-table),
 :deep(.mount-table .shadcn-table) {
-  table-layout: fixed;
+  width: max-content;
+  min-width: 100%;
+  table-layout: auto;
 }
 
 :deep(.mount-table .brutal-table th),
@@ -65,10 +67,14 @@ defineProps({
   color: var(--nb-link-color, var(--nb-primary));
 }
 
-:deep(.action-buttons) {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  align-items: center;
+:deep(.mount-table .row-actions) {
+  width: max-content;
+  min-width: max-content;
+}
+
+:deep(.mount-table th:last-child),
+:deep(.mount-table td:last-child) {
+  width: var(--nb-row-actions-column-width, 110px);
+  min-width: var(--nb-row-actions-column-width, 110px);
 }
 </style>

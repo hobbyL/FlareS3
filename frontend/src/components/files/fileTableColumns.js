@@ -1,8 +1,8 @@
 import { h } from 'vue'
 import { FolderInput, Info, Pencil, RotateCcw, Share2, Trash, Trash2 } from 'lucide-vue-next'
-import Button from '../ui/button/Button.vue'
 import Tag from '../ui/tag/Tag.vue'
 import TableCellText from '../ui/table/TableCellText.vue'
+import RowActionsMenu from '../ui/table/RowActionsMenu.vue'
 import { getFileActionColumnWidth } from '../../utils/actionColumnWidths.js'
 import {
   canManageFileShare,
@@ -137,51 +137,38 @@ export function buildFilesTableColumns({
       render: (row) => {
         const disabled = loading || deleting
         if (isTrashMode) {
-          return h('div', { class: 'action-buttons' }, [
-            ...(String(row.owner_id || '') === String(currentUserId || '')
-              ? [
-                  h(
-                    Button,
+          return h(RowActionsMenu, {
+            groupLabel: translate('files.columns.actions'),
+            moreLabel: translate('common.moreActions'),
+            disabled,
+            primaryActions: [
+              {
+                key: 'restore',
+                label: translate('files.actions.restore'),
+                icon: RotateCcw,
+                onSelect: () => onRestoreFile(row.id),
+              },
+            ],
+            actions: [
+              ...(String(row.owner_id || '') === String(currentUserId || '')
+                ? [
                     {
-                      size: 'small',
-                      type: 'default',
-                      disabled,
-                      onClick: () => onShowFileShare(row, 'users'),
+                      key: 'manage-user-shares',
+                      label: translate('userShares.title'),
+                      icon: Share2,
+                      onSelect: () => onShowFileShare(row, 'users'),
                     },
-                    () => [
-                      h(Share2, { size: 16, style: 'margin-right: 4px' }),
-                      translate('userShares.title'),
-                    ]
-                  ),
-                ]
-              : []),
-            h(
-              Button,
+                  ]
+                : []),
               {
-                size: 'small',
-                type: 'default',
-                disabled,
-                onClick: () => onRestoreFile(row.id),
-              },
-              () => [
-                h(RotateCcw, { size: 16, style: 'margin-right: 4px' }),
-                translate('files.actions.restore'),
-              ]
-            ),
-            h(
-              Button,
-              {
-                size: 'small',
+                key: 'delete-permanent',
+                label: translate('files.actions.deletePermanent'),
+                icon: Trash,
                 type: 'danger',
-                disabled,
-                onClick: () => onDeletePermanent(row.id),
+                onSelect: () => onDeletePermanent(row.id),
               },
-              () => [
-                h(Trash, { size: 16, style: 'margin-right: 4px' }),
-                translate('files.actions.deletePermanent'),
-              ]
-            ),
-          ])
+            ],
+          })
         }
 
         const rowDisabled = disabled || isFileDeleted(row)
@@ -190,91 +177,64 @@ export function buildFilesTableColumns({
         const shareDisabled = disabled || isShared || !canManage || !canManageFileShare(row)
         // 仅完成上传的文件可重命名（pending/uploading 等未落远端，改名无对象可 move）
         const renameDisabled = rowDisabled || row.upload_status !== 'completed'
-        return h('div', { class: 'action-buttons' }, [
-          h(
-            Button,
+        return h(RowActionsMenu, {
+          groupLabel: translate('files.columns.actions'),
+          moreLabel: translate('common.moreActions'),
+          disabled,
+          primaryActions: [
             {
-              size: 'small',
-              type: 'default',
+              key: 'details',
+              label: translate('common.details'),
+              icon: Info,
               disabled: rowDisabled,
-              onClick: () => onShowFileInfo(row),
+              onSelect: () => onShowFileInfo(row),
             },
-            () => [h(Info, { size: 16, style: 'margin-right: 4px' }), translate('common.details')]
-          ),
-          ...(!isShared
+          ],
+          actions: !isShared
             ? [
-                h(
-                  Button,
-                  {
-                    size: 'small',
-                    type: 'default',
-                    disabled: renameDisabled,
-                    onClick: () => onRenameFile(row),
-                  },
-                  () => [
-                    h(Pencil, { size: 16, style: 'margin-right: 4px' }),
-                    translate('files.rename.action'),
-                  ]
-                ),
-                h(
-                  Button,
-                  {
-                    size: 'small',
-                    type: 'default',
-                    disabled: renameDisabled,
-                    onClick: () => onMoveFile(row),
-                  },
-                  () => [
-                    h(FolderInput, { size: 16, style: 'margin-right: 4px' }),
-                    translate('files.move.action'),
-                  ]
-                ),
-                h(
-                  Button,
-                  {
-                    size: 'small',
-                    type: 'default',
-                    disabled: shareDisabled,
-                    onClick: () => onShowFileShare(row),
-                  },
-                  () => [
-                    h(Share2, { size: 16, style: 'margin-right: 4px' }),
-                    translate('files.actions.share'),
-                  ]
-                ),
+                {
+                  key: 'rename',
+                  label: translate('files.rename.action'),
+                  icon: Pencil,
+                  disabled: renameDisabled,
+                  onSelect: () => onRenameFile(row),
+                },
+                {
+                  key: 'move',
+                  label: translate('files.move.action'),
+                  icon: FolderInput,
+                  disabled: renameDisabled,
+                  onSelect: () => onMoveFile(row),
+                },
+                {
+                  key: 'share',
+                  label: translate('files.actions.share'),
+                  icon: Share2,
+                  disabled: shareDisabled,
+                  onSelect: () => onShowFileShare(row),
+                },
                 ...(canManage
                   ? [
-                      h(
-                        Button,
-                        {
-                          size: 'small',
-                          type: 'default',
-                          disabled: disabled || isFileDeleted(row),
-                          onClick: () => onShowFileShare(row, 'users'),
-                        },
-                        () => [
-                          h(Share2, { size: 16, style: 'margin-right: 4px' }),
-                          translate('userShares.title'),
-                        ]
-                      ),
+                      {
+                        key: 'manage-user-shares',
+                        label: translate('userShares.title'),
+                        icon: Share2,
+                        disabled: disabled || isFileDeleted(row),
+                        onSelect: () => onShowFileShare(row, 'users'),
+                      },
                     ]
                   : []),
-                h(
-                  Button,
-                  {
-                    size: 'small',
-                    type: 'danger',
-                    disabled: rowDisabled,
-                    onClick: () => onDeleteFile(row.id),
-                  },
-                  () => [
-                    h(Trash2, { size: 16, style: 'margin-right: 4px' }),
-                    translate('files.actions.delete'),
-                  ]
-                ),
+                {
+                  key: 'delete',
+                  label: translate('files.actions.delete'),
+                  icon: Trash2,
+                  type: 'danger',
+                  disabled: rowDisabled,
+                  onSelect: () => onDeleteFile(row.id),
+                },
               ]
-            : []),
-        ])
+            : [],
+        })
       },
     },
   ]

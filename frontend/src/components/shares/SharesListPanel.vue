@@ -141,7 +141,9 @@ const emit = defineEmits([
 
 :deep(.shares-table .brutal-table),
 :deep(.shares-table .shadcn-table) {
-  table-layout: fixed;
+  width: max-content;
+  min-width: 100%;
+  table-layout: auto;
 }
 
 :deep(.shares-table .brutal-table th),
@@ -156,6 +158,12 @@ const emit = defineEmits([
   height: 16px;
   cursor: pointer;
   accent-color: var(--nb-primary);
+}
+
+:deep(.shares-table th.cell-fixed-right),
+:deep(.shares-table td.cell-fixed-right) {
+  width: var(--nb-row-actions-column-width, 110px);
+  min-width: var(--nb-row-actions-column-width, 110px);
 }
 
 :deep(.share-link-cell) {
@@ -185,8 +193,7 @@ const emit = defineEmits([
   white-space: nowrap;
 }
 
-:deep(.share-link-buttons),
-:deep(.action-buttons) {
+:deep(.share-link-buttons) {
   display: flex;
   gap: 8px;
   justify-content: center;

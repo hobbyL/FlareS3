@@ -217,7 +217,6 @@ import {
 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import api from '../services/api'
-import { useThemeStore } from '../stores/theme'
 import { useAuthStore } from '../stores/auth'
 import { useUserOptionsStore } from '../stores/userOptions'
 import AppLayout from '../components/layout/AppLayout.vue'
@@ -232,13 +231,14 @@ import DateRangePicker from '../components/ui/date-range-picker/DateRangePicker.
 import Pagination from '../components/ui/pagination/Pagination.vue'
 import Tag from '../components/ui/tag/Tag.vue'
 import TableCellText from '../components/ui/table/TableCellText.vue'
+import RowActionsMenu from '../components/ui/table/RowActionsMenu.vue'
+import { getRowActionsColumnWidth } from '../utils/actionColumnWidths.js'
 import UserEditModal from '../components/users/UserEditModal.vue'
 import { useMessage } from '../composables/useMessage'
 import { buildUserEditPayload } from '../utils/userManagement.js'
 
-const themeStore = useThemeStore()
 const message = useMessage()
-const { t, locale } = useI18n({ useScope: 'global' })
+const { t } = useI18n({ useScope: 'global' })
 const authStore = useAuthStore()
 const userOptionsStore = useUserOptionsStore()
 const users = ref([])
@@ -363,52 +363,45 @@ const columns = computed(() => [
   {
     title: t('users.columns.actions'),
     key: 'actions',
-    width:
-      locale.value === 'zh-CN'
-        ? themeStore.uiTheme === 'shadcn'
-          ? 420
-          : 460
-        : themeStore.uiTheme === 'shadcn'
-          ? 500
-          : 580,
+    width: getRowActionsColumnWidth(),
     align: 'center',
     ellipsis: false,
     render: (row) =>
-      h('div', { class: 'action-buttons' }, [
-        h(Button, { size: 'small', type: 'default', onClick: () => openEdit(row) }, () => [
-          h(Pencil, { size: 16, style: 'margin-right: 4px' }),
-          t('users.actions.edit'),
-        ]),
-        h(
-          Button,
+      h(RowActionsMenu, {
+        groupLabel: t('users.columns.actions'),
+        moreLabel: t('common.moreActions'),
+        primaryActions: [
           {
-            size: 'small',
-            type: 'default',
-            disabled: row.role === 'admin' && row.status === 'active',
-            onClick: () => toggleStatus(row),
+            key: 'edit',
+            label: t('users.actions.edit'),
+            icon: Pencil,
+            onSelect: () => openEdit(row),
           },
-          () => [
-            row.status === 'active'
-              ? h(UserX, { size: 16, style: 'margin-right: 4px' })
-              : h(UserCheck, { size: 16, style: 'margin-right: 4px' }),
-            row.status === 'active' ? t('users.actions.disable') : t('users.actions.enable'),
-          ]
-        ),
-        h(Button, { size: 'small', type: 'default', onClick: () => openReset(row) }, () => [
-          h(KeyRound, { size: 16, style: 'margin-right: 4px' }),
-          t('users.actions.resetPassword'),
-        ]),
-        h(
-          Button,
+        ],
+        actions: [
           {
-            size: 'small',
+            key: 'toggle-status',
+            label: row.status === 'active' ? t('users.actions.disable') : t('users.actions.enable'),
+            icon: row.status === 'active' ? UserX : UserCheck,
+            disabled: row.role === 'admin' && row.status === 'active',
+            onSelect: () => toggleStatus(row),
+          },
+          {
+            key: 'reset-password',
+            label: t('users.actions.resetPassword'),
+            icon: KeyRound,
+            onSelect: () => openReset(row),
+          },
+          {
+            key: 'delete',
+            label: t('users.actions.delete'),
+            icon: Trash2,
             type: 'danger',
             disabled: row.role === 'admin',
-            onClick: () => handleDelete(row),
+            onSelect: () => handleDelete(row),
           },
-          () => [h(Trash2, { size: 16, style: 'margin-right: 4px' }), t('users.actions.delete')]
-        ),
-      ]),
+        ],
+      }),
   },
 ])
 
@@ -858,7 +851,9 @@ onMounted(() => {
 
 :deep(.users-table .brutal-table),
 :deep(.users-table .shadcn-table) {
-  table-layout: fixed;
+  width: max-content;
+  min-width: 100%;
+  table-layout: auto;
 }
 
 :deep(.users-table .brutal-table th),
@@ -868,16 +863,15 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-:deep(.action-buttons) {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
+:deep(.users-table .row-actions) {
+  width: max-content;
+  min-width: max-content;
 }
 
-:root[data-ui-theme='shadcn'] :deep(.action-buttons) {
-  gap: 8px;
+:deep(.users-table th:last-child),
+:deep(.users-table td:last-child) {
+  width: var(--nb-row-actions-column-width, 110px);
+  min-width: var(--nb-row-actions-column-width, 110px);
 }
 
 .users-confirm-text {

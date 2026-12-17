@@ -22,6 +22,7 @@ export default {
     backHome: '返回首页',
     submit: '提交',
     details: '详情',
+    moreActions: '更多操作',
     copied: '已复制到剪贴板',
     pleaseSelect: '请选择',
     expand: '展开',
