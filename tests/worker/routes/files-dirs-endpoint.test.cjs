@@ -26,31 +26,14 @@ function createGetRequest(url, user = USER) {
   return request;
 }
 
-/**
- * 可配置 mock D1：按 SQL 片段路由 .all() / .first() 返回值，并记录每次调用的
- * sql/args。listFileDirs 除两张来源表的聚合扫描外，还会各发一次「+1 行」
- * 截断探测（.first()），未注册的 SQL 直接抛错以防漏断言。
- */
-function createDb(rows, options = {}) {
-  const state = { alls: [], firsts: [] };
-  const truncationRows = options.truncationRows || {};
-  let sourceScan = 0;
+/** 按来源表路由 D1 结果，记录 SQL、参数和并发查询数。 */
+function createDb(rows) {
+  const state = { alls: [], activeAlls: 0, maxConcurrentAlls: 0 };
 
   function resolveAll(sql) {
-    if (/FROM (files f|file_dirs)/.test(sql)) {
-      // 依次对应两段来源扫描：files、file_dirs
-      const key = sourceScan++ === 0 ? "files" : "fileDirs";
-      return { results: rows[key] ?? [] };
-    }
+    if (/FROM files f/.test(sql)) return { results: rows.files ?? [] };
+    if (/FROM file_dirs/.test(sql)) return { results: rows.fileDirs ?? [] };
     throw new Error(`unexpected all SQL: ${sql}`);
-  }
-
-  // 探测 SQL 形如 `... LIMIT 1 OFFSET ?`，OFFSET 即来源扫描上限。
-  // `.first('hit')` 返回的是列值本身（与生产口径一致），不是行对象。
-  function resolveFirst(sql) {
-    if (/FROM files f/.test(sql)) return truncationRows.files ?? 0;
-    if (/FROM file_dirs/.test(sql)) return truncationRows.fileDirs ?? 0;
-    throw new Error(`unexpected first SQL: ${sql}`);
   }
 
   return {
@@ -62,11 +45,17 @@ function createDb(rows, options = {}) {
             return {
               async all() {
                 state.alls.push({ sql, args });
-                return resolveAll(sql);
-              },
-              async first(column) {
-                state.firsts.push({ sql, args, column });
-                return resolveFirst(sql, args);
+                state.activeAlls += 1;
+                state.maxConcurrentAlls = Math.max(
+                  state.maxConcurrentAlls,
+                  state.activeAlls,
+                );
+                try {
+                  await Promise.resolve();
+                  return resolveAll(sql);
+                } finally {
+                  state.activeAlls -= 1;
+                }
               },
             };
           },
@@ -98,6 +87,7 @@ test("listFileDirs 聚合去重并包含祖先；flares3 扁平与 storage 嵌�
   assert.deepEqual(body.dirs, ["a", "a/b"]);
   assert.equal(body.truncated, false, "未触达扫描上限时不得误报截断");
   assert.equal(state.alls.length, 2, "files 与 file_dirs 各一次聚合扫描");
+  assert.equal(state.maxConcurrentAlls, 2, "两张来源表应并发扫描");
 });
 
 test("listFileDirs 普通用户强制 owner 边界", async () => {
@@ -150,16 +140,19 @@ test("listFileDirs 空集返回 { dirs: [] }，未授权 401", async () => {
   assert.equal(unauth.status, 401);
 });
 
-test("listFileDirs 显式上报扫描截断，而不是静默返回不完整目录集", async () => {
+test("listFileDirs 使用额外一行识别截断且不把哨兵目录加入结果", async () => {
   const { listFileDirs } = loadModule("routes/fileListing.js");
-  const { state, db } = createDb(
-    {
-      files: [{ r2_key: "storage/cfg1/a/x.pdf", config_id: "cfg1" }],
-      fileDirs: [],
-    },
-    // files 来源探测命中第 5001 行 → 扫描被截断
-    { truncationRows: { files: 1, fileDirs: 0 } },
-  );
+  const files = Array.from({ length: 5001 }, (_, index) => ({
+    r2_key:
+      index === 5000
+        ? "storage/cfg1/files-sentinel/x.pdf"
+        : "storage/cfg1/a/x.pdf",
+    config_id: "cfg1",
+  }));
+  const fileDirs = Array.from({ length: 5001 }, (_, index) => ({
+    dir: index === 5000 ? "dirs-sentinel" : "empty",
+  }));
+  const { state, db } = createDb({ files, fileDirs });
 
   const response = await listFileDirs(
     createGetRequest("https://example.com/api/files/dirs"),
@@ -167,45 +160,21 @@ test("listFileDirs 显式上报扫描截断，而不是静默返回不完整目�
   );
   const body = await response.json();
   assert.equal(body.truncated, true);
-  assert.deepEqual(body.dirs, ["a"]);
-
-  // 探测必须与聚合扫描同口径：同 WHERE / owner 过滤，只换 LIMIT/OFFSET
-  const [filesProbe, dirsProbe] = state.firsts;
-  assert.match(
-    filesProbe.sql,
-    /^SELECT 1 AS hit FROM files f WHERE .*f\.owner_id = \?/,
-  );
-  assert.match(filesProbe.sql, /LIMIT \? OFFSET \?$/);
-  assert.equal(filesProbe.args[filesProbe.args.length - 1], 5000);
-  assert.equal(filesProbe.column, "hit");
-  assert.match(
-    dirsProbe.sql,
-    /^SELECT 1 AS hit FROM file_dirs WHERE owner_id = \?/,
-  );
-  assert.equal(dirsProbe.args[dirsProbe.args.length - 1], 5000);
+  assert.deepEqual(body.dirs, ["a", "empty"]);
+  assert.equal(state.alls.length, 2, "不再为截断状态额外执行探测查询");
+  assert.equal(state.maxConcurrentAlls, 2);
+  for (const query of state.alls) {
+    assert.equal(query.args[query.args.length - 1], 5001);
+  }
 });
 
-test("listFileDirs 探测失败不阻断目录列表（降级为未截断）", async () => {
+test("listFileDirs 恰好达到扫描上限时不误报截断", async () => {
   const { listFileDirs } = loadModule("routes/fileListing.js");
-  // 探测查询抛错：主流程已成功的目录集必须原样返回
-  const db = {
-    prepare(sql) {
-      if (/SELECT 1 AS hit/.test(sql)) throw new Error("probe unavailable");
-      return {
-        bind() {
-          return {
-            async all() {
-              return {
-                results: [
-                  { r2_key: "storage/cfg1/a/x.pdf", config_id: "cfg1" },
-                ],
-              };
-            },
-          };
-        },
-      };
-    },
-  };
+  const files = Array.from({ length: 5000 }, () => ({
+    r2_key: "storage/cfg1/a/x.pdf",
+    config_id: "cfg1",
+  }));
+  const { db } = createDb({ files, fileDirs: [] });
 
   const response = await listFileDirs(
     createGetRequest("https://example.com/api/files/dirs"),

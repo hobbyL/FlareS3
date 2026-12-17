@@ -27,33 +27,6 @@ const DIR_FILTER_PREFIXES = ['flares3', 'storage'] as const
 const DIRS_SCAN_MAX_ROWS = 5000
 
 /**
- * 探测 rows / file_dirs 两张表是否超出扫描上限。
- *
- * 与内存聚合使用完全相同的 WHERE / owner 过滤，只多取一行回来判存在：命中即说明
- * 来源被截断，此时派生出的目录集可能不完整（并非「目录数」超限）。
- * 探测失败时返回 false——目录列表本身的主流程已经成功，不能因为附加提示查询
- * 的偶发错误把整个接口打成 5xx。
- */
-async function detectDirScanTruncation(
-  db: D1Database,
-  sources: Array<{ sql: string; params: unknown[] }>
-): Promise<boolean> {
-  try {
-    const probes = await Promise.all(
-      sources.map((source) =>
-        withD1Retry(db)
-          .prepare(source.sql)
-          .bind(...source.params, 1, DIRS_SCAN_MAX_ROWS)
-          .first('hit')
-      )
-    )
-    return probes.some((probe) => Number(probe || 0) > 0)
-  } catch {
-    return false
-  }
-}
-
-/**
  * 构造精确目录过滤的 SQL 片段与绑定值。
  *
  * include `.../dir/%` + 深度守卫 `NOT LIKE .../dir/%/%` = 「dir 下一段恰为文件名」
@@ -452,9 +425,8 @@ export async function listTrashFiles(request: Request, env: Env): Promise<Respon
  * 获取当前文件集中出现的全部目录（含祖先、去重、升序）。
  *
  * 目录信息来自 r2_key + config_id（见 utils/r2Dir 口径）；轻量实现：
- * 单查询取 r2_key/config_id，内存聚合，不触碰 presigned 签名路径。
- * 两张来源表（files / file_dirs）各自受 DIRS_SCAN_MAX_ROWS 限制，扫描被截断时
- * 返回的目录集可能不完整，此时响应带 `truncated: true`。
+ * 并行读取两张来源表各自最多 DIRS_SCAN_MAX_ROWS 行和一条哨兵行，内存聚合，
+ * 不触碰 presigned 签名路径。哨兵行用于判断是否截断，避免额外探测查询。
  *
  * @route GET /api/files/dirs
  * @param request - HTTP 请求对象（需要认证）
@@ -493,22 +465,9 @@ export async function listFileDirs(request: Request, env: Env): Promise<Response
   }
   const whereClause = `WHERE ${conditions.join(' AND ')}`
 
-  const rows = await withD1Retry(env.DB)
-    .prepare(`SELECT f.r2_key, f.config_id FROM files f ${whereClause} LIMIT ?`)
-    .bind(...params, DIRS_SCAN_MAX_ROWS)
-    .all()
+  const db = withD1Retry(env.DB)
 
   const dirSet = new Set<string>()
-  for (const row of rows.results || []) {
-    const dir = extractDirFromR2Key(
-      (row as { r2_key?: unknown }).r2_key,
-      (row as { config_id?: unknown }).config_id
-    )
-    if (!dir) continue
-    for (const ancestor of collectDirAncestors(dir)) {
-      dirSet.add(ancestor)
-    }
-  }
 
   // 并入「空目录登记」（file_dirs）：无文件派生不出的目录由此补齐，使其在
   // 目录视图可见。owner 过滤口径与上方 files 扫描一致；dir 已归一存储，仍过
@@ -523,11 +482,31 @@ export async function listFileDirs(request: Request, env: Env): Promise<Response
     dirParams.push(ownerId)
   }
   const dirWhere = dirConditions.length ? `WHERE ${dirConditions.join(' AND ')}` : ''
-  const emptyDirRows = await withD1Retry(env.DB)
-    .prepare(`SELECT dir FROM file_dirs ${dirWhere} LIMIT ?`)
-    .bind(...dirParams, DIRS_SCAN_MAX_ROWS)
-    .all()
-  for (const row of emptyDirRows.results || []) {
+  const [rows, emptyDirRows] = await Promise.all([
+    db
+      .prepare(`SELECT f.r2_key, f.config_id FROM files f ${whereClause} LIMIT ?`)
+      .bind(...params, DIRS_SCAN_MAX_ROWS + 1)
+      .all(),
+    db
+      .prepare(`SELECT dir FROM file_dirs ${dirWhere} LIMIT ?`)
+      .bind(...dirParams, DIRS_SCAN_MAX_ROWS + 1)
+      .all(),
+  ])
+
+  const fileRows = rows.results || []
+  for (const row of fileRows.slice(0, DIRS_SCAN_MAX_ROWS)) {
+    const dir = extractDirFromR2Key(
+      (row as { r2_key?: unknown }).r2_key,
+      (row as { config_id?: unknown }).config_id
+    )
+    if (!dir) continue
+    for (const ancestor of collectDirAncestors(dir)) {
+      dirSet.add(ancestor)
+    }
+  }
+
+  const registeredDirs = emptyDirRows.results || []
+  for (const row of registeredDirs.slice(0, DIRS_SCAN_MAX_ROWS)) {
     const dir = normalizeDirParam((row as { dir?: unknown }).dir)
     if (!dir) continue
     for (const ancestor of collectDirAncestors(dir)) {
@@ -537,17 +516,8 @@ export async function listFileDirs(request: Request, env: Env): Promise<Response
 
   const dirs = Array.from(dirSet).sort((a, b) => a.localeCompare(b))
 
-  // 截断探测与目录聚合口径一致：同一 WHERE / owner 过滤，只多取一行
-  const truncated = await detectDirScanTruncation(env.DB, [
-    {
-      sql: `SELECT 1 AS hit FROM files f ${whereClause} LIMIT ? OFFSET ?`,
-      params: [...params, DIRS_SCAN_MAX_ROWS],
-    },
-    {
-      sql: `SELECT 1 AS hit FROM file_dirs ${dirWhere} LIMIT ? OFFSET ?`,
-      params: [...dirParams, DIRS_SCAN_MAX_ROWS],
-    },
-  ])
+  const truncated =
+    fileRows.length > DIRS_SCAN_MAX_ROWS || registeredDirs.length > DIRS_SCAN_MAX_ROWS
 
   return jsonResponse({ dirs, truncated })
 }
