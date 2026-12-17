@@ -38,6 +38,18 @@ for (const filename of ["wrangler.toml", "wrangler.full.toml"]) {
     assert.match(content, /^\s*migrations_dir\s*=\s*"migrations"\s*$/m);
   });
 
+  test(`${filename} configures the SQLite-backed ChatRoom Durable Object`, () => {
+    const content = fs.readFileSync(path.join(process.cwd(), filename), "utf8");
+    assert.match(
+      content,
+      /\[\[durable_objects\.bindings\]\]\s*\nname\s*=\s*"CHAT_ROOM"\s*\nclass_name\s*=\s*"ChatRoom"/,
+    );
+    assert.match(
+      content,
+      /\[\[migrations\]\]\s*\ntag\s*=\s*"v1"\s*\nnew_sqlite_classes\s*=\s*\["ChatRoom"\]/,
+    );
+  });
+
   test(`${filename} enables smart placement`, () => {
     const content = fs.readFileSync(path.join(process.cwd(), filename), "utf8");
     assert.match(content, /^\s*\[placement\]\s*\n\s*mode\s*=\s*"smart"\s*$/m);

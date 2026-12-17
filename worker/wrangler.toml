@@ -44,5 +44,13 @@ database_name = "flares3-db"
 database_id = "REPLACE_WITH_D1_ID"
 migrations_dir = "migrations"
 
+[[durable_objects.bindings]]
+name = "CHAT_ROOM"
+class_name = "ChatRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChatRoom"]
+
 [triggers]
 crons = ["0 * * * *"]

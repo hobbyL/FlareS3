@@ -4,6 +4,7 @@ export default {
     files: 'Files',
     texts: 'Texts',
     shares: 'Shares',
+    chat: 'Chat',
     more: 'More',
   },
   more: {

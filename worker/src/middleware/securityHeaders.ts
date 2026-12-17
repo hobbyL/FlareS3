@@ -26,13 +26,17 @@ function buildHtmlCsp(nonce: string | null): string {
     "font-src 'self' data: https:",
     scriptSrc,
     "style-src 'self' 'unsafe-inline'",
-    "connect-src 'self' https:",
+    "connect-src 'self' https: wss:",
     "frame-src 'self' https:",
     "object-src 'none'",
   ].join('; ')
 }
 
 export function withCommonHeaders(request: Request, response: Response): Response {
+  // Worker WebSocket upgrade responses carry a runtime-only `webSocket` property.
+  // Reconstructing them with the standard Response constructor drops the socket.
+  if (response.status === 101) return response
+
   const headers = new Headers(response.headers)
 
   const requestId = (request as Request & { requestId?: string }).requestId

@@ -121,6 +121,8 @@ function withTimingHeaders(
   requestStartedAt: number,
   runtime: RuntimeDiagnostics
 ): Response {
+  // Timing-header reconstruction must preserve the runtime WebSocket upgrade.
+  if (response.status === 101) return response
   if (String(env.FLARES3_DEBUG_HEADERS || '').trim() !== '1') {
     return response
   }
@@ -268,3 +270,5 @@ export default {
     await handleScheduled(env)
   },
 }
+
+export { ChatRoom } from './durableObjects/chatRoom'

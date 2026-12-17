@@ -46,6 +46,12 @@ const routes = [
     meta: { requiresAuth: true, keepAlive: true },
   },
   {
+    path: '/chat',
+    name: 'Chat',
+    component: () => import('../views/Chat.vue'),
+    meta: { requiresAuth: true, keepAlive: true },
+  },
+  {
     path: '/more',
     alias: '/more/',
     name: 'More',

@@ -1,6 +1,7 @@
 export type Env = {
   ASSETS?: Fetcher
   DB: D1Database
+  CHAT_ROOM?: DurableObjectNamespace
   MAX_FILE_SIZE?: string
   TOTAL_STORAGE?: string
   BOOTSTRAP_ADMIN_USER?: string

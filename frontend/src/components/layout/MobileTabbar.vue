@@ -10,6 +10,7 @@ import {
   Languages,
   LayoutDashboard,
   LogOut,
+  MessageCircle,
   Palette,
   Search,
   Settings,
@@ -45,6 +46,7 @@ const iconMap = {
   folder: FolderOpen,
   'file-text': FileText,
   share: Share2,
+  'message-circle': MessageCircle,
   more: Ellipsis,
   chart: LayoutDashboard,
   mount: HardDrive,
@@ -342,7 +344,7 @@ onBeforeUnmount(() => {
   bottom: 0;
   z-index: 140;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0;
   padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
   border-top: var(--nb-border);

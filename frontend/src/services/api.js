@@ -1031,6 +1031,15 @@ export default {
   },
 
   /**
+   * 获取公共聊天室消息，按游标向前、向后或获取最新消息。
+   * @param {{ limit?: number, before?: string, after?: string }} params - 消息游标参数
+   * @returns {Promise<{messages: Array, next_cursor: string|null, has_more: boolean}>}
+   */
+  listChatMessages(params = {}) {
+    return api.get('/chat/messages', { params })
+  },
+
+  /**
    * 创建文本
    * @param {object} payload - 文本数据
    * @returns {Promise<{id: string}>}

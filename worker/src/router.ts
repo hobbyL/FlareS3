@@ -420,6 +420,26 @@ router.post(
   )
 )
 
+// ── Public chat ──
+router.get(
+  '/api/chat/messages',
+  withAuth(
+    lazyRoute(
+      () => import('./routes/chat'),
+      (module, request, env) => module.listMessages(request, env)
+    )
+  )
+)
+router.get(
+  '/api/chat/ws',
+  withAuth(
+    lazyRoute(
+      () => import('./routes/chat'),
+      (module, request, env) => module.connectWebSocket(request, env)
+    )
+  )
+)
+
 // ── Files ──
 router.get(
   '/api/files',

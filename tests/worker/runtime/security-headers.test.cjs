@@ -103,10 +103,22 @@ test("worker applies strict CSP for HTML and emits HSTS on secure requests", asy
   assert.ok(!csp.includes("script-src 'self' 'unsafe-inline'"));
   // 媒体预览（video/audio 控件）依赖 media-src 放行同源预览入口
   assert.match(csp, /media-src 'self' blob: https:/);
+  assert.match(csp, /connect-src 'self' https: wss:/);
 
   assert.match(response.headers.get("Server-Timing") || "", /assets;dur=/);
   assert.match(response.headers.get("Server-Timing") || "", /total;dur=/);
   assert.match(response.headers.get("X-Flares3-Timing") || "", /assets=.*ms/);
+});
+
+test("common security headers preserve a WebSocket upgrade response", () => {
+  const middleware = loadModule("middleware/securityHeaders.js");
+  const upgradeResponse = { status: 101 };
+  const result = middleware.withCommonHeaders(
+    new Request("https://example.com/api/chat/ws"),
+    upgradeResponse,
+  );
+
+  assert.equal(result, upgradeResponse);
 });
 
 test("worker exposes health endpoint behind rate limiting and skips HSTS on insecure requests", async () => {

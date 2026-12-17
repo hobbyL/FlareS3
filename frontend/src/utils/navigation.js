@@ -14,6 +14,13 @@ const primaryMenuItems = [
     mobileLabelKey: 'mobileNav.shares',
     path: '/shares',
   },
+  {
+    key: '/chat',
+    icon: 'message-circle',
+    labelKey: 'nav.chat',
+    mobileLabelKey: 'mobileNav.chat',
+    path: '/chat',
+  },
 ]
 
 const adminOverviewItem = {

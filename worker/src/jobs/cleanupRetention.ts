@@ -14,6 +14,7 @@ export const TEXTS_TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 /** 回收站软删除 files 的保留窗口（30 天），与 texts 对齐；超期入队物理删除并连带删分享行 */
 export const FILES_TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 export const OPERATION_HISTORY_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+export const CHAT_MESSAGE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
 
 /** audit_logs 每轮 DELETE 的批量上限，避免首次清理 90 天积压时长事务阻塞 */
 export const AUDIT_LOG_DELETE_BATCH_SIZE = 500
@@ -29,6 +30,10 @@ export const TEXTS_TRASH_DELETE_MAX_ROUNDS = 20
 export const FILES_TRASH_DELETE_BATCH_SIZE = 100
 /** 回收站 files 单次 cron 处理轮数上限（100 × 20 = 2000 行），防超时；剩余下次继续 */
 export const FILES_TRASH_DELETE_MAX_ROUNDS = 20
+/** 公共聊天室消息每轮清理批量，避免形成长事务。 */
+export const CHAT_MESSAGE_DELETE_BATCH_SIZE = 500
+/** 每小时最多清理 10,000 条，其余消息由后续 cron 继续处理。 */
+export const CHAT_MESSAGE_DELETE_MAX_ROUNDS = 20
 
 function getChanges(result: unknown): number {
   const changes = (result as { meta?: { changes?: number } } | null)?.meta?.changes
@@ -72,6 +77,35 @@ async function deleteExpiredRowsInBatches(
     batchSize: AUDIT_LOG_DELETE_BATCH_SIZE,
     rounds: AUDIT_LOG_DELETE_MAX_ROUNDS,
     message: `${table} 过期行数超过单轮清理上限，剩余行将在下次 cron 继续`,
+  })
+  return deleted
+}
+
+async function deleteExpiredChatMessages(env: Env, thresholdIso: string): Promise<number> {
+  const db = withD1Retry(env.DB)
+  let deleted = 0
+  for (let round = 0; round < CHAT_MESSAGE_DELETE_MAX_ROUNDS; round++) {
+    const result = await db
+      .prepare(
+        `DELETE FROM chat_messages WHERE id IN (
+           SELECT id FROM chat_messages
+            WHERE created_at < ?
+            ORDER BY created_at ASC, id ASC
+            LIMIT ${CHAT_MESSAGE_DELETE_BATCH_SIZE}
+         )`
+      )
+      .bind(thresholdIso)
+      .run()
+    const changes = getChanges(result)
+    deleted += changes
+    if (changes === 0) return deleted
+  }
+
+  logStructured('warn', 'job.cleanupRetention.chatMessagesCapped', {
+    deleted,
+    batchSize: CHAT_MESSAGE_DELETE_BATCH_SIZE,
+    rounds: CHAT_MESSAGE_DELETE_MAX_ROUNDS,
+    message: '聊天室过期消息超过单轮清理上限，剩余消息将在下次 cron 继续',
   })
   return deleted
 }
@@ -221,6 +255,7 @@ export async function cleanupRetention(env: Env, now = new Date()): Promise<JobE
   ).toISOString()
   const textsTrashThresholdIso = new Date(now.getTime() - TEXTS_TRASH_RETENTION_MS).toISOString()
   const filesTrashThresholdIso = new Date(now.getTime() - FILES_TRASH_RETENTION_MS).toISOString()
+  const chatMessagesThresholdIso = new Date(now.getTime() - CHAT_MESSAGE_RETENTION_MS).toISOString()
 
   const sessionResult = await withD1Retry(env.DB)
     .prepare(
@@ -262,6 +297,7 @@ export async function cleanupRetention(env: Env, now = new Date()): Promise<JobE
     filesTrashThresholdIso,
     nowIso
   )
+  const chatMessagesDeleted = await deleteExpiredChatMessages(env, chatMessagesThresholdIso)
 
   const historyThreshold = new Date(now.getTime() - OPERATION_HISTORY_RETENTION_MS).toISOString()
   // 每表每轮最多 500 条；保留活跃预约、运行中任务及尚有效的 PAT。
@@ -290,6 +326,7 @@ export async function cleanupRetention(env: Env, now = new Date()): Promise<JobE
     shareAccessLogs: shareAccessLogsDeleted,
     textsTrash: textsTrashDeleted,
     filesTrash: filesTrashDeleted,
+    chatMessages: chatMessagesDeleted,
     uploadReservations: getChanges(historyResults[0]),
     jobRuns: getChanges(historyResults[1]),
     apiTokens: getChanges(historyResults[2]),
@@ -302,6 +339,7 @@ export async function cleanupRetention(env: Env, now = new Date()): Promise<JobE
     details.shareAccessLogs +
     details.textsTrash +
     details.filesTrash +
+    details.chatMessages +
     details.uploadReservations +
     details.jobRuns +
     details.apiTokens

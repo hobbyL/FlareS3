@@ -43,6 +43,10 @@ export function getUser(request: Request): AuthUser | undefined {
   return (request as AuthedRequest).user
 }
 
+export function getSessionId(request: Request): string | undefined {
+  return (request as AuthedRequest).sessionId
+}
+
 /**
  * 端点自校验鉴权（admin 口径，返回 Response 表示拒绝）。
  *

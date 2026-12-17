@@ -4,6 +4,7 @@ export default {
     files: '文件',
     texts: '文本',
     shares: '分享',
+    chat: '聊天',
     more: '更多',
   },
   more: {

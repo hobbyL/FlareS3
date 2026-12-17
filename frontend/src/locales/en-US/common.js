@@ -40,6 +40,7 @@ export default {
     mount: 'Mount',
     texts: 'Documents',
     shares: 'Shares',
+    chat: 'Chat',
     users: 'Users',
     audit: 'Audit Logs',
     setup: 'Storage',

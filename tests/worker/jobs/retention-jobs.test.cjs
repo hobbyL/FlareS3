@@ -29,7 +29,11 @@ function createDb({ runHandlers = [], allHandlers = [] }) {
   function consume(list, sql, args) {
     const index = list.findIndex((handler) => handler.match.test(sql));
     if (index === -1) {
-      if (/DELETE FROM (upload_reservations|job_runs|api_tokens)/.test(sql))
+      if (
+        /DELETE FROM (chat_messages|upload_reservations|job_runs|api_tokens)/.test(
+          sql,
+        )
+      )
         return { meta: { changes: 0 } };
       throw new Error(`unexpected run SQL: ${sql} / ${JSON.stringify(args)}`);
     }
@@ -103,7 +107,11 @@ function createLifecycleDb({
   function consume(list, sql, args, kind) {
     const index = list.findIndex((handler) => handler.match.test(sql));
     if (index === -1) {
-      if (/DELETE FROM (upload_reservations|job_runs|api_tokens)/.test(sql))
+      if (
+        /DELETE FROM (chat_messages|upload_reservations|job_runs|api_tokens)/.test(
+          sql,
+        )
+      )
         return { meta: { changes: 0 } };
       if (kind === "run" && /^(CREATE|ALTER TABLE)/.test(sql.trim())) {
         return { meta: { changes: 0 } };
@@ -231,6 +239,7 @@ test("cleanupRetention deletes stale sessions, rate limits and audit logs using 
     shareAccessLogs: 5,
     textsTrash: 0,
     filesTrash: 0,
+    chatMessages: 0,
     uploadReservations: 0,
     jobRuns: 0,
     apiTokens: 0,
@@ -279,6 +288,41 @@ test("cleanupRetention deletes stale sessions, rate limits and audit logs using 
   assert.match(
     shareAccessRun.sql,
     new RegExp(`LIMIT ${retention.AUDIT_LOG_DELETE_BATCH_SIZE}`),
+  );
+});
+
+test("cleanupRetention prunes chat messages older than 90 days in bounded batches", async () => {
+  const retention = loadModule("jobs/cleanupRetention.js");
+  const { db, state } = createDb({
+    runHandlers: [
+      { match: /DELETE FROM sessions/, value: { meta: { changes: 0 } } },
+      { match: /DELETE FROM rate_limits/, value: { meta: { changes: 0 } } },
+      { match: /DELETE FROM audit_logs/, value: { meta: { changes: 0 } } },
+      {
+        match: /DELETE FROM share_access_logs/,
+        value: { meta: { changes: 0 } },
+      },
+      { match: /DELETE FROM chat_messages/, value: { meta: { changes: 3 } } },
+      { match: /DELETE FROM chat_messages/, value: { meta: { changes: 0 } } },
+    ],
+  });
+  const now = new Date("2026-12-17T00:00:00.000Z");
+
+  const result = await retention.cleanupRetention({ DB: db }, now);
+
+  assert.equal(result.details.chatMessages, 3);
+  assert.equal(result.processed, 3);
+  const chatRuns = state.runs.filter((entry) =>
+    /DELETE FROM chat_messages/.test(entry.sql),
+  );
+  assert.equal(chatRuns.length, 2);
+  assert.deepEqual(chatRuns[0].args, [
+    new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString(),
+  ]);
+  assert.match(chatRuns[0].sql, /WHERE id IN \(/);
+  assert.match(
+    chatRuns[0].sql,
+    new RegExp(`LIMIT ${retention.CHAT_MESSAGE_DELETE_BATCH_SIZE}`),
   );
 });
 

@@ -14,7 +14,7 @@ test("已登录路由使用按用户隔离的有限 KeepAlive 缓存", () => {
       ":key=\"`${authStore.user?.id || 'anonymous'}:${authStore.user?.role || 'anonymous'}`\"",
     ),
   );
-  assert.match(appSource, /<KeepAlive[\s\S]{0,240}:max="9"/);
+  assert.match(appSource, /<KeepAlive[\s\S]{0,240}:max="10"/);
   assert.match(appSource, /v-if="route\.meta\.keepAlive"/);
   assert.match(appSource, /:key="route\.name\s*\|\|\s*route\.path"/);
   const routeMetadata = [...routerSource.matchAll(/meta:\s*\{([^}]+)\}/g)].map(
@@ -24,7 +24,7 @@ test("已登录路由使用按用户隔离的有限 KeepAlive 缓存", () => {
     /requiresAuth:\s*true/.test(metadata),
   );
 
-  assert.equal(protectedRoutes.length, 9);
+  assert.equal(protectedRoutes.length, 10);
   assert.ok(
     protectedRoutes.every((metadata) => /keepAlive:\s*true/.test(metadata)),
   );
@@ -54,6 +54,18 @@ test("每个已缓存页面都在再次激活时刷新数据", () => {
       `${view} must refresh after KeepAlive activation`,
     );
   }
+
+  const chatSource = readSource("../../../frontend/src/views/Chat.vue");
+  assert.match(
+    chatSource,
+    /onActivated\(/,
+    "Chat must reconnect after KeepAlive activation",
+  );
+  assert.match(
+    chatSource,
+    /onDeactivated\(/,
+    "Chat must close its socket while inactive",
+  );
 });
 
 test("已加载空列表在后台刷新时仍显示现有空状态", () => {

@@ -3,7 +3,7 @@
     <router-view v-slot="{ Component, route }">
       <KeepAlive
         :key="`${authStore.user?.id || 'anonymous'}:${authStore.user?.role || 'anonymous'}`"
-        :max="9"
+        :max="10"
       >
         <component v-if="route.meta.keepAlive" :is="Component" :key="route.name || route.path" />
       </KeepAlive>
