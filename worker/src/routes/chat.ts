@@ -2,6 +2,7 @@ import type { Env } from '../config/env'
 import { getAuthKind, getSessionId, getUser } from './utils'
 import { normalizePositiveInt } from '../utils/pagination'
 import { withD1Retry } from '../utils/db'
+import { logStructured } from '../utils/log'
 import { jsonResponse } from '../utils/response'
 
 const CHAT_MESSAGE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
@@ -195,7 +196,10 @@ export async function connectWebSocket(request: Request, env: Env): Promise<Resp
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
     return jsonResponse({ error: '请求类型无效' }, 403)
   }
-  if (!env.CHAT_ROOM) return jsonResponse({ error: '聊天室暂不可用' }, 503)
+  if (!env.CHAT_ROOM) {
+    logStructured('error', 'chat.websocket_unavailable', { reason: 'binding_missing' })
+    return jsonResponse({ error: '聊天室暂不可用' }, 503)
+  }
 
   const user = getUser(request)
   const sessionId = getSessionId(request)

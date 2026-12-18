@@ -235,6 +235,51 @@ test("chat room caps each user's simultaneous WebSocket connections", async () =
   assert.equal(response.status, 429);
 });
 
+test("chat room reports an alarm setup failure without logging session data", async () => {
+  const ChatRoom = loadChatRoom();
+  const ctx = {
+    getWebSockets() {
+      return [];
+    },
+    acceptWebSocket() {
+      throw new Error("connection must not be accepted");
+    },
+    storage: {
+      async setAlarm() {
+        throw new Error("sensitive-alarm-detail");
+      },
+    },
+  };
+  const room = new ChatRoom(ctx, { DB: {} });
+  const originalConsoleError = console.error;
+  const logLines = [];
+  console.error = (line) => logLines.push(String(line));
+
+  try {
+    const response = await room.fetch(
+      new Request("https://example.com/api/chat/ws", {
+        headers: {
+          Upgrade: "websocket",
+          "X-Flares3-Chat-User-Id": "user-1",
+          "X-Flares3-Chat-Username": "alice",
+          "X-Flares3-Chat-Session-Id": "session-1",
+        },
+      }),
+    );
+    assert.equal(response.status, 503);
+  } finally {
+    console.error = originalConsoleError;
+  }
+
+  assert.equal(logLines.length, 1);
+  assert.match(logLines[0], /"event":"chat\.websocket_unavailable"/);
+  assert.match(logLines[0], /"reason":"alarm_setup_failed"/);
+  assert.doesNotMatch(
+    logLines[0],
+    /user-1|alice|session-1|sensitive-alarm-detail/i,
+  );
+});
+
 test("chat room closes sockets after their login session is revoked", async () => {
   const ChatRoom = loadChatRoom();
   const { db, sqlite } = createDb();

@@ -80,6 +80,29 @@ jobs:
             --output-config "wrangler.full.ci.toml" \
             --worker-name "${DEPLOY_WORKER_NAME}" \
             --database-name "${DEPLOY_DATABASE_NAME}"
+
+          if ! awk '
+            /^\[\[durable_objects\.bindings\]\]$/ { in_binding = 1; next }
+            /^\[/ { in_binding = 0 }
+            in_binding && /^name[[:space:]]*=[[:space:]]*"CHAT_ROOM"$/ { has_name = 1 }
+            in_binding && /^class_name[[:space:]]*=[[:space:]]*"ChatRoom"$/ { has_class = 1 }
+            END { exit !(has_name && has_class) }
+          ' "wrangler.full.ci.toml"; then
+            echo "Generated Wrangler config must bind CHAT_ROOM to ChatRoom"
+            exit 1
+          fi
+
+          if ! awk '
+            /^\[\[migrations\]\]$/ { in_migration = 1; next }
+            /^\[/ { in_migration = 0 }
+            in_migration && /^tag[[:space:]]*=[[:space:]]*"v1"$/ { has_tag = 1 }
+            in_migration && /new_sqlite_classes[[:space:]]*=[[:space:]]*\["ChatRoom"\]/ { has_class = 1 }
+            END { exit !(has_tag && has_class) }
+          ' "wrangler.full.ci.toml"; then
+            echo "Generated Wrangler config must include the ChatRoom SQLite migration"
+            exit 1
+          fi
+
           echo "WRANGLER_CI_CONFIG=wrangler.full.ci.toml" >> "${GITHUB_ENV}"
 
       - name: Verify R2_MASTER_KEY secret exists

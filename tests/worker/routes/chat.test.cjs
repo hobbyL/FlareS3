@@ -16,6 +16,7 @@ function createRequest(
   url,
   {
     user = true,
+    userStatus = "active",
     authKind = "session",
     sessionId = "session-1",
     headers = {},
@@ -27,7 +28,7 @@ function createRequest(
       id: "user-1",
       username: "alice",
       role: "user",
-      status: "active",
+      status: userStatus,
       quota_bytes: 1024,
     };
     request.authKind = authKind;
@@ -158,6 +159,8 @@ test("WebSocket upgrade requires a session and same-origin browser request", asy
   const routes = loadRoutes();
   const { db, sqlite } = createDb();
   const forwarded = [];
+  const socket = { marker: "test-websocket" };
+  const upgradeResponse = { status: 101, webSocket: socket };
   const env = {
     DB: db,
     CHAT_ROOM: {
@@ -166,7 +169,7 @@ test("WebSocket upgrade requires a session and same-origin browser request", asy
         return {
           async fetch(request) {
             forwarded.push(request);
-            return new Response("upgrade forwarded", { status: 202 });
+            return upgradeResponse;
           },
         };
       },
@@ -198,6 +201,32 @@ test("WebSocket upgrade requires a session and same-origin browser request", asy
   );
   assert.equal(pat.status, 403);
 
+  const anonymous = await routes.connectWebSocket(
+    createRequest("https://example.com/api/chat/ws", {
+      user: false,
+      headers: { Origin: "https://example.com", Upgrade: "websocket" },
+    }),
+    env,
+  );
+  assert.equal(anonymous.status, 401);
+
+  const inactive = await routes.connectWebSocket(
+    createRequest("https://example.com/api/chat/ws", {
+      userStatus: "disabled",
+      headers: { Origin: "https://example.com", Upgrade: "websocket" },
+    }),
+    env,
+  );
+  assert.equal(inactive.status, 403);
+
+  const invalidUpgrade = await routes.connectWebSocket(
+    createRequest("https://example.com/api/chat/ws", {
+      headers: { Origin: "https://example.com" },
+    }),
+    env,
+  );
+  assert.equal(invalidUpgrade.status, 403);
+
   const response = await routes.connectWebSocket(
     createRequest("https://example.com/api/chat/ws", {
       headers: {
@@ -209,8 +238,11 @@ test("WebSocket upgrade requires a session and same-origin browser request", asy
     }),
     env,
   );
-  assert.equal(response.status, 202);
+  assert.equal(response.status, 101);
+  assert.equal(response, upgradeResponse);
+  assert.equal(response.webSocket, socket);
   assert.equal(forwarded.length, 1);
+  assert.equal(forwarded[0].headers.get("Upgrade"), "websocket");
   assert.equal(forwarded[0].headers.get("X-Flares3-Chat-User-Id"), "user-1");
   assert.equal(forwarded[0].headers.get("X-Flares3-Chat-Username"), "alice");
   assert.equal(
@@ -227,18 +259,29 @@ test("WebSocket upgrade requires a session and same-origin browser request", asy
     }),
     env,
   );
-  assert.equal(localProxy.status, 202);
+  assert.equal(localProxy.status, 101);
   assert.equal(forwarded.length, 2);
 
-  const unavailable = await routes.connectWebSocket(
-    createRequest("https://example.com/api/chat/ws", {
-      headers: {
-        Origin: "https://example.com",
-        Upgrade: "websocket",
-      },
-    }),
-    { DB: db },
-  );
-  assert.equal(unavailable.status, 503);
+  const originalConsoleError = console.error;
+  const logLines = [];
+  console.error = (line) => logLines.push(String(line));
+  try {
+    const unavailable = await routes.connectWebSocket(
+      createRequest("https://example.com/api/chat/ws", {
+        headers: {
+          Origin: "https://example.com",
+          Upgrade: "websocket",
+        },
+      }),
+      { DB: db },
+    );
+    assert.equal(unavailable.status, 503);
+  } finally {
+    console.error = originalConsoleError;
+  }
+  assert.equal(logLines.length, 1);
+  assert.match(logLines[0], /"event":"chat\.websocket_unavailable"/);
+  assert.match(logLines[0], /"reason":"binding_missing"/);
+  assert.doesNotMatch(logLines[0], /session-1|user-1|Cookie/i);
   sqlite.close();
 });

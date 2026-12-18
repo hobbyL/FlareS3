@@ -111,6 +111,7 @@ export class ChatRoom {
     try {
       await this.ctx.storage.setAlarm(Date.now() + CHAT_SESSION_CHECK_INTERVAL_MS)
     } catch {
+      logStructured('error', 'chat.websocket_unavailable', { reason: 'alarm_setup_failed' })
       return new Response('Chat session validation unavailable', { status: 503 })
     }
 
