@@ -99,10 +99,27 @@ fi
 
 echo "Resolved D1 database id for ${DATABASE_NAME}: ${D1_ID}"
 
-sed -E \
-  -e "s/^name[[:space:]]*=[[:space:]]*\".*\"/name = \"${WORKER_NAME}\"/" \
-  -e "s/^database_name[[:space:]]*=[[:space:]]*\".*\"/database_name = \"${DATABASE_NAME}\"/" \
-  -e "s/^database_id[[:space:]]*=[[:space:]]*\".*\"/database_id = \"${D1_ID}\"/" \
-  "${BASE_CONFIG}" > "${OUTPUT_CONFIG}"
+awk \
+  -v worker_name="${WORKER_NAME}" \
+  -v database_name="${DATABASE_NAME}" \
+  -v database_id="${D1_ID}" '
+  /^\[\[/ { section = $0; print; next }
+  /^\[/ { section = $0; print; next }
+
+  section == "" && /^[[:space:]]*name[[:space:]]*=/ {
+    print "name = \"" worker_name "\""
+    next
+  }
+  section == "[[d1_databases]]" && /^[[:space:]]*database_name[[:space:]]*=/ {
+    print "database_name = \"" database_name "\""
+    next
+  }
+  section == "[[d1_databases]]" && /^[[:space:]]*database_id[[:space:]]*=/ {
+    print "database_id = \"" database_id "\""
+    next
+  }
+
+  { print }
+' "${BASE_CONFIG}" > "${OUTPUT_CONFIG}"
 
 echo "Prepared ${OUTPUT_CONFIG} for worker ${WORKER_NAME}"

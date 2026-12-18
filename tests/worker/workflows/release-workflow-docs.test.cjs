@@ -11,6 +11,12 @@ const deployWorkflowPath = path.join(
   "workflows",
   "deploy-worker-only.yml",
 );
+const workerDir = path.join(repoRoot, "worker");
+const prepareWranglerConfigPath = path.join(
+  workerDir,
+  "scripts",
+  "prepare-wrangler-ci-config.sh",
+);
 const readmePath = path.join(repoRoot, "README.md");
 
 function readFile(filePath) {
@@ -55,6 +61,66 @@ test("deploy-worker-only workflow keeps required full-stack deploy steps", () =>
     workflow,
     /npx wrangler --config "\$\{WRANGLER_CI_CONFIG\}" deploy/,
   );
+});
+
+test("preparing the Worker-only Wrangler config preserves binding names", () => {
+  const tempDir = fs.mkdtempSync(
+    path.join(require("node:os").tmpdir(), "flares3-wrangler-config-"),
+  );
+  const mockBinDir = path.join(tempDir, "bin");
+  const outputConfig = path.join(tempDir, "wrangler.full.ci.toml");
+  fs.mkdirSync(mockBinDir);
+
+  fs.writeFileSync(
+    path.join(mockBinDir, "npx"),
+    '#!/bin/sh\nprintf \'%s\\n\' \'[{"name":"flares3-db","uuid":"mock-db-id"}]\'\n',
+    { mode: 0o755 },
+  );
+  fs.writeFileSync(
+    path.join(mockBinDir, "jq"),
+    "#!/bin/sh\nprintf '%s\\n' 'mock-db-id'\n",
+    { mode: 0o755 },
+  );
+
+  const result = require("node:child_process").spawnSync(
+    "bash",
+    [
+      prepareWranglerConfigPath,
+      "--base-config",
+      "wrangler.full.toml",
+      "--output-config",
+      outputConfig,
+      "--worker-name",
+      "flares3-spa",
+      "--database-name",
+      "flares3-db",
+    ],
+    {
+      cwd: workerDir,
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${mockBinDir}:${process.env.PATH}` },
+    },
+  );
+
+  try {
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const config = readFile(outputConfig);
+    assert.match(config, /^name = "flares3-spa"$/m);
+    assert.match(
+      config,
+      /\[\[durable_objects\.bindings\]\]\s*\nname = "CHAT_ROOM"\s*\nclass_name = "ChatRoom"/,
+    );
+    assert.match(
+      config,
+      /\[\[d1_databases\]\][\s\S]*?database_name = "flares3-db"\s*\ndatabase_id = "mock-db-id"/,
+    );
+    assert.match(
+      config,
+      /\[\[migrations\]\]\s*\ntag = "v1"\s*\nnew_sqlite_classes = \["ChatRoom"\]/,
+    );
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
 });
 
 test("README stays aligned with the direct deploy workflow", () => {
