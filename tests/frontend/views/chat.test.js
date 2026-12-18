@@ -56,6 +56,18 @@ test("chat header uses the shared page spacing and heading typography", () => {
   );
 });
 
+test("chat panel uses the shared card border, radius, and shadow tokens", () => {
+  const source = readFileSync(
+    new URL("../../../frontend/src/views/Chat.vue", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(
+    source,
+    /\.chat-panel\s*\{[^}]*border:\s*var\(--nb-border\);[^}]*border-radius:\s*var\(--nb-radius\);[^}]*box-shadow:\s*var\(--nb-shadow\);/,
+  );
+});
+
 test("chat composer places the send button beside the message input", () => {
   const source = readFileSync(
     new URL("../../../frontend/src/views/Chat.vue", import.meta.url),

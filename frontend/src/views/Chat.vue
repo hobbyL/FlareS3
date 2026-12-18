@@ -444,10 +444,10 @@ onBeforeUnmount(deactivatePage)
   min-height: min(68vh, 720px);
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--nb-border, #d8dce2);
-  border-radius: 16px;
+  border: var(--nb-border);
+  border-radius: var(--nb-radius);
   background: var(--nb-surface, #fff);
-  box-shadow: 0 8px 28px rgb(27 35 45 / 7%);
+  box-shadow: var(--nb-shadow);
 }
 
 .chat-message-list {
