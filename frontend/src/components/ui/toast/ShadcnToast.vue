@@ -1,11 +1,15 @@
 <script setup>
 import { ref } from 'vue'
 import { CheckCircle, XCircle, AlertTriangle, Info } from 'lucide-vue-next'
+import { findDuplicateToast } from '../../../utils/toast.js'
 
 const toasts = ref([])
 let idCounter = 0
 
 const add = (message, type = 'info', duration = 3000) => {
+  const duplicate = findDuplicateToast(toasts.value, message, type)
+  if (duplicate) return duplicate.id
+
   const id = idCounter++
   toasts.value.push({ id, message, type })
   if (duration > 0) {
