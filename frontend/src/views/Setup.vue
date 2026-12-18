@@ -419,7 +419,6 @@ onDeactivated(() => {
 })
 
 useRefreshOnActivated({
-  isLoaded: () => hasLoadedOnce.value,
   isLoading: () => loading.value,
   refresh,
 })

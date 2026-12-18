@@ -610,7 +610,6 @@ onMounted(async () => {
 })
 
 useRefreshOnActivated({
-  isLoaded: () => hasLoadedOnce.value,
   isLoading: () => loading.value || ownersLoading.value,
   refresh: () =>
     Promise.all([

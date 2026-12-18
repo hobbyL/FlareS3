@@ -549,7 +549,6 @@ const handleChangePassword = async () => {
 const usage = ref(null)
 const usageError = ref(false)
 const usageLoading = ref(false)
-const usageLoadedOnce = ref(false)
 
 const usageScopeLabel = computed(() =>
   authStore.isAdmin ? t('more.usage.globalScope') : t('more.usage.userScope')
@@ -578,7 +577,6 @@ const loadUsage = async () => {
     usageError.value = true
   } finally {
     usageLoading.value = false
-    usageLoadedOnce.value = true
   }
 }
 
@@ -591,7 +589,6 @@ onMounted(() => {
 // ── 活跃会话 ──
 const sessions = ref([])
 const sessionsLoading = ref(false)
-const sessionsLoadedOnce = ref(false)
 const sessionsError = ref(false)
 const revokingId = ref('')
 const revokingOthers = ref(false)
@@ -641,7 +638,6 @@ const loadSessions = async () => {
     sessionsError.value = true
   } finally {
     sessionsLoading.value = false
-    sessionsLoadedOnce.value = true
   }
 }
 
@@ -697,7 +693,6 @@ const handleRevokeAll = async () => {
 
 const tokens = ref([])
 const tokensLoading = ref(false)
-const tokensLoadedOnce = ref(false)
 const tokensError = ref(false)
 const tokenForm = ref({ name: '', expiresIn: '' })
 const creatingToken = ref(false)
@@ -737,7 +732,6 @@ const loadTokens = async () => {
     tokensError.value = true
   } finally {
     tokensLoading.value = false
-    tokensLoadedOnce.value = true
   }
 }
 
@@ -817,7 +811,6 @@ const confirmRevokeToken = async () => {
 }
 
 useRefreshOnActivated({
-  isLoaded: () => usageLoadedOnce.value && sessionsLoadedOnce.value && tokensLoadedOnce.value,
   isLoading: () => usageLoading.value || sessionsLoading.value || tokensLoading.value,
   refresh: () => Promise.all([loadUsage(), loadSessions(), loadTokens()]),
 })

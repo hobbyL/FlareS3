@@ -818,7 +818,6 @@ const loadFileDirs = async () => {
 }
 
 useRefreshOnActivated({
-  isLoaded: () => hasLoadedOnce.value,
   isLoading: () => filesStore.loading || userOptionsStore.loading,
   refresh: () => Promise.all([loadFiles({ mode: requestedMode }), loadFileDirs(), loadUsers()]),
 })

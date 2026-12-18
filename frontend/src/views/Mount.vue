@@ -727,7 +727,6 @@ onMounted(async () => {
 })
 
 useRefreshOnActivated({
-  isLoaded: () => hasLoadedOnce.value,
   isLoading: () => configsLoading.value || loading.value,
   refresh: async () => {
     await loadConfigs()

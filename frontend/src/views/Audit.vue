@@ -568,7 +568,6 @@ const handleRefresh = () => {
 }
 
 useRefreshOnActivated({
-  isLoaded: () => hasLoadedOnce.value,
   isLoading: () => loading.value || userOptionsStore.loading,
   refresh: () => Promise.all([loadLogs({ preserveSelection: true }), loadUsers()]),
 })

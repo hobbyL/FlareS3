@@ -165,7 +165,6 @@ const loadDashboard = async ({ source = 'init' } = {}) => {
 const handleRefresh = () => loadDashboard({ source: 'refresh' })
 
 useRefreshOnActivated({
-  isLoaded: () => loadedOnce.value,
   isLoading: () => loading.value || jobRunsLoading.value,
   refresh: () => loadDashboard({ source: 'refresh' }),
 })

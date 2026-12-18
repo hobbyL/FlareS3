@@ -1038,7 +1038,6 @@ const applySearchFromRoute = () => {
 }
 
 useRefreshOnActivated({
-  isLoaded: () => hasLoadedOnce.value,
   isLoading: () => loading.value || userOptionsStore.loading,
   refresh: () => Promise.all([loadTexts(), loadUsers()]),
 })

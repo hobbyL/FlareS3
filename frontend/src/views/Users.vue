@@ -751,7 +751,6 @@ watch(showEditModal, (visible) => {
 })
 
 useRefreshOnActivated({
-  isLoaded: () => hasLoadedOnce.value,
   isLoading: () => loading.value || userOptionsStore.loading,
   refresh: () => Promise.all([loadUsers(), loadUserOptions()]),
 })
