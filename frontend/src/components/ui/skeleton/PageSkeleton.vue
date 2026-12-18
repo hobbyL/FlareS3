@@ -6,7 +6,7 @@ const props = defineProps({
   variant: {
     type: String,
     default: 'table',
-    validator: (value) => ['table', 'cards', 'dashboard'].includes(value),
+    validator: (value) => ['table', 'cards', 'dashboard', 'messages'].includes(value),
   },
   rows: {
     type: Number,
@@ -155,6 +155,25 @@ const cardLineWidth = (lineIndex, cardIndex) => {
     </div>
   </div>
 
+  <div
+    v-else-if="variant === 'messages'"
+    class="page-skeleton page-skeleton--messages"
+    aria-hidden="true"
+  >
+    <div
+      v-for="row in rowItems"
+      :key="`message-${row}`"
+      class="message-skeleton-row"
+      :class="{ 'message-skeleton-row--own': row % 3 === 0 }"
+    >
+      <SkeletonBlock width="32px" height="32px" radius="999px" />
+      <div class="message-skeleton-bubble">
+        <SkeletonBlock :width="row % 2 === 0 ? '46%' : '62%'" height="12px" />
+        <SkeletonBlock :width="row % 2 === 0 ? '76%' : '58%'" height="14px" />
+      </div>
+    </div>
+  </div>
+
   <div v-else class="page-skeleton page-skeleton--table" :style="tableStyle" aria-hidden="true">
     <div class="skeleton-table-scroll">
       <div class="skeleton-table-inner">
@@ -255,6 +274,53 @@ const cardLineWidth = (lineIndex, cardIndex) => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--page-skeleton-card-min), 1fr));
   gap: var(--nb-space-lg);
+}
+
+.page-skeleton--messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nb-space-md);
+  padding: var(--nb-space-lg);
+  border: var(--nb-border);
+  border-radius: var(--nb-radius, 10px);
+  background: var(--nb-surface, #ffffff);
+  box-shadow: var(--nb-shadow);
+}
+
+.message-skeleton-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--nb-space-sm);
+  max-width: 78%;
+}
+
+.message-skeleton-row--own {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+
+.message-skeleton-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nb-space-xs);
+  width: min(360px, 62vw);
+  min-width: 148px;
+  padding: var(--nb-space-md);
+  border: var(--nb-border);
+  border-radius: var(--nb-radius, 10px);
+  background: var(--nb-bg, #f4f4f5);
+}
+
+:root[data-ui-theme='shadcn'] .page-skeleton--messages {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+
+:root[data-ui-theme='shadcn'] .message-skeleton-bubble {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--muted, #f1f5f9);
 }
 
 .skeleton-card {

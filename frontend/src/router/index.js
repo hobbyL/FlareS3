@@ -1,75 +1,95 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { buildLoginRouteLocation, resolvePostLoginNavigation } from '../utils/authRedirect.js'
+import {
+  beginNavigation,
+  clearNavigation,
+  createRouteComponentLoader,
+} from './navigationFeedback.js'
 
 const routes = [
   {
     path: '/login',
     name: 'Login',
-    component: () => import('../views/Login.vue'),
+    component: createRouteComponentLoader('Login', () => import('../views/Login.vue')),
   },
   {
     path: '/dashboard',
     name: 'Dashboard',
-    component: () => import('../views/Dashboard.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, keepAlive: true },
+    component: createRouteComponentLoader('Dashboard', () => import('../views/Dashboard.vue')),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      keepAlive: true,
+      navigationSkeleton: 'dashboard',
+    },
   },
   {
     path: '/setup',
     name: 'Setup',
-    component: () => import('../views/Setup.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, keepAlive: true },
+    component: createRouteComponentLoader('Setup', () => import('../views/Setup.vue')),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      keepAlive: true,
+      navigationSkeleton: 'cards',
+    },
   },
   {
     path: '/users',
     name: 'Users',
-    component: () => import('../views/Users.vue'),
+    component: createRouteComponentLoader('Users', () => import('../views/Users.vue')),
     meta: { requiresAuth: true, requiresAdmin: true, keepAlive: true },
   },
   {
     path: '/audit',
     name: 'Audit',
-    component: () => import('../views/Audit.vue'),
+    component: createRouteComponentLoader('Audit', () => import('../views/Audit.vue')),
     meta: { requiresAuth: true, requiresAdmin: true, keepAlive: true },
   },
   {
     path: '/texts',
     alias: '/texts/',
     name: 'Texts',
-    component: () => import('../views/Texts.vue'),
+    component: createRouteComponentLoader('Texts', () => import('../views/Texts.vue')),
     meta: { requiresAuth: true, keepAlive: true },
   },
   {
     path: '/shares',
     name: 'Shares',
-    component: () => import('../views/Shares.vue'),
+    component: createRouteComponentLoader('Shares', () => import('../views/Shares.vue')),
     meta: { requiresAuth: true, keepAlive: true },
   },
   {
     path: '/chat',
     name: 'Chat',
-    component: () => import('../views/Chat.vue'),
-    meta: { requiresAuth: true, keepAlive: true },
+    component: createRouteComponentLoader('Chat', () => import('../views/Chat.vue')),
+    meta: { requiresAuth: true, keepAlive: true, navigationSkeleton: 'messages' },
   },
   {
     path: '/more',
     alias: '/more/',
     name: 'More',
-    component: () => import('../views/More.vue'),
-    meta: { requiresAuth: true, keepAlive: true },
+    component: createRouteComponentLoader('More', () => import('../views/More.vue')),
+    meta: { requiresAuth: true, keepAlive: true, navigationSkeleton: 'cards' },
   },
   {
     path: '/',
     name: 'Files',
-    component: () => import('../views/Files.vue'),
+    component: createRouteComponentLoader('Files', () => import('../views/Files.vue')),
     meta: { requiresAuth: true, keepAlive: true },
   },
   {
     path: '/mount',
     alias: '/mount/',
     name: 'Mount',
-    component: () => import('../views/Mount.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, keepAlive: true },
+    component: createRouteComponentLoader('Mount', () => import('../views/Mount.vue')),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      keepAlive: true,
+      navigationSkeleton: 'cards',
+    },
   },
   {
     path: '/files',
@@ -78,7 +98,7 @@ const routes = [
   {
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
-    component: () => import('../views/NotFound.vue'),
+    component: createRouteComponentLoader('NotFound', () => import('../views/NotFound.vue')),
   },
 ]
 
@@ -115,7 +135,16 @@ router.beforeEach(async (to, _from, next) => {
     }
   }
 
+  beginNavigation(to)
   next()
+})
+
+router.afterEach((to) => {
+  clearNavigation(to)
+})
+
+router.onError((_error, to) => {
+  clearNavigation(to)
 })
 
 export default router

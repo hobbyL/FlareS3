@@ -1,7 +1,10 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import BrutalSidebar from './BrutalSidebar.vue'
 import MobileTabbar from './MobileTabbar.vue'
+import PageSkeleton from '../ui/skeleton/PageSkeleton.vue'
+import SkeletonBlock from '../ui/skeleton/SkeletonBlock.vue'
+import { pendingNavigation } from '../../router/navigationFeedback.js'
 
 defineProps({
   maxWidth: { type: String, default: '100%' },
@@ -9,6 +12,7 @@ defineProps({
 
 const sidebarCollapsed = ref(false)
 const sidebarCollapsedKey = 'flares3:sidebar-collapsed'
+const isNavigationPending = computed(() => Boolean(pendingNavigation.value))
 
 onMounted(() => {
   if (typeof window === 'undefined') {
@@ -38,7 +42,18 @@ watch(sidebarCollapsed, (value) => {
 
     <main class="main-content">
       <div class="content-container" :style="{ maxWidth }">
-        <slot></slot>
+        <div class="route-content" :aria-busy="isNavigationPending">
+          <div v-show="!isNavigationPending" class="route-content-slot">
+            <slot></slot>
+          </div>
+          <div v-if="pendingNavigation" class="route-loading-state">
+            <div class="route-loading-header" aria-hidden="true">
+              <SkeletonBlock width="min(280px, 54%)" height="28px" radius="6px" />
+              <SkeletonBlock width="min(420px, 76%)" height="14px" radius="6px" />
+            </div>
+            <PageSkeleton :variant="pendingNavigation.variant" />
+          </div>
+        </div>
       </div>
     </main>
 
@@ -74,6 +89,20 @@ watch(sidebarCollapsed, (value) => {
 
 .content-container {
   margin: 0 auto;
+}
+
+.route-content,
+.route-content-slot,
+.route-loading-state {
+  width: 100%;
+  min-width: 0;
+}
+
+.route-loading-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nb-space-sm);
+  margin-bottom: var(--nb-space-lg);
 }
 
 /* shadcn/ui theme: Compact gap between cards */

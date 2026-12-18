@@ -29,6 +29,7 @@ import {
   buildMorePageAdminItems,
   normalizeNavigationPath,
 } from '../../utils/navigation.js'
+import { pendingNavigation } from '../../router/navigationFeedback.js'
 import LogoutConfirmModal from '../auth/LogoutConfirmModal.vue'
 import GlobalSearch from './GlobalSearch.vue'
 
@@ -56,7 +57,9 @@ const iconMap = {
 }
 
 const tabItems = computed(() => buildMobileTabbarItems({ t }))
-const currentPath = computed(() => normalizeNavigationPath(route.path))
+const currentPath = computed(() =>
+  normalizeNavigationPath(pendingNavigation.value?.path || route.path)
+)
 const adminItems = computed(() => buildMorePageAdminItems({ isAdmin: authStore.isAdmin, t }))
 const accountInitial = computed(() =>
   String(authStore.user?.username || 'U')

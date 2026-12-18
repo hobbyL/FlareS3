@@ -6,7 +6,8 @@ import { useAuthStore } from '../../stores/auth'
 import { useThemeStore } from '../../stores/theme'
 import { toggleLocale } from '../../locales'
 import { useLogoutConfirm } from '../../composables/useLogoutConfirm.js'
-import { buildSidebarMenuItems } from '../../utils/navigation.js'
+import { buildSidebarMenuItems, normalizeNavigationPath } from '../../utils/navigation.js'
+import { pendingNavigation } from '../../router/navigationFeedback.js'
 import LogoutConfirmModal from '../auth/LogoutConfirmModal.vue'
 import GlobalSearch from './GlobalSearch.vue'
 import Modal from '../ui/modal/Modal.vue'
@@ -98,7 +99,10 @@ onBeforeUnmount(() => {
 
 const menuItems = computed(() => buildSidebarMenuItems({ isAdmin: authStore.isAdmin, t }))
 
-const isActive = (path) => route.path === path
+const activePath = computed(() =>
+  normalizeNavigationPath(pendingNavigation.value?.path || route.path)
+)
+const isActive = (path) => activePath.value === normalizeNavigationPath(path)
 
 const navigate = (path) => {
   closeUserMenu()
